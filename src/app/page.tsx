@@ -5,6 +5,7 @@ import { Sparkles } from "@/components/Sparkles";
 import { ScriptWatermark } from "@/components/ScriptWatermark";
 import { OrnamentRow } from "@/components/OrnamentRow";
 import { HomeHeroCtas } from "@/components/HomeHeroCtas";
+import { HeroFeaturedVideo } from "@/components/HeroFeaturedVideo";
 import { GuestCounter } from "@/components/GuestCounter";
 import { getCapacitySnapshot } from "@/lib/capacity";
 import { getEventConfig } from "@/lib/event";
@@ -19,12 +20,12 @@ export default async function HomePage() {
 
   return (
     <div className="page-shell">
-      <div className="hero-red relative min-h-screen overflow-hidden">
+      <div className="hero-red relative overflow-hidden">
         <ScriptWatermark />
         <Sparkles />
         <SiteHeader onRed />
 
-        <section className="relative z-10 mx-auto flex min-h-[calc(100vh-7rem)] w-full max-w-5xl flex-col justify-center px-4 pb-12 pt-2">
+        <section className="relative z-10 mx-auto flex w-full max-w-5xl flex-col justify-center px-4 pb-6 pt-2 sm:pb-8">
           <OrnamentRow />
           <p className="animate-rise mb-3 text-xs font-extrabold uppercase tracking-[0.22em] text-[var(--gold-soft)] sm:text-sm">
             Food · Games · Worship · Raffle · Fellowship
@@ -55,6 +56,8 @@ export default async function HomePage() {
             {event.dateLabel} · {event.venueLabel}
           </p>
         </section>
+
+        <HeroFeaturedVideo />
       </div>
 
       <section className="relative w-full overflow-hidden bg-[var(--cream)]">
