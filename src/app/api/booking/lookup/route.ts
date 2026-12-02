@@ -39,7 +39,7 @@ const GENERIC_TICKET_ERROR = "Ticket not found.";
 const NOT_A_PRIVATE_CODE =
   "That looks like a public reference number, not a private guest code. Paste the private guest code or ticket link you received when you registered.";
 const NEEDS_VOTING_CODE =
-  "Ticket numbers need your voting code from the ticket stub — or paste your Private Guest Code / ticket link instead.";
+  "Ticket numbers are public references and cannot open a ticket alone. Paste your Private Guest Code or ticket link from registration — or ask an organizer to re-send your code.";
 const BAD_TICKET_OR_CODE = "Ticket number or voting code is incorrect.";
 
 type AttendeeTicketRow = {
