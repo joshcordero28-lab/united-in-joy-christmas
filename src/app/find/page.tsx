@@ -8,7 +8,7 @@ import { CcfMark } from "@/components/CcfMark";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { ManageMyTicketsLink } from "@/components/ManageMyTicketsLink";
 import { SaveQrButton } from "@/components/SaveQrButton";
-import { isTicketNumberInput } from "@/lib/booking-ref";
+import { isBookingRefInput, isTicketNumberInput } from "@/lib/booking-ref";
 import { storeManagerToken } from "@/lib/manage-session";
 
 type TicketResult = {
@@ -75,16 +75,19 @@ function ticketPageHref(link: string | null, votingCredential?: string | null, t
   }
 }
 
+const PUBLIC_REF_HINT =
+  "That is a public reference number, not your Private Guest Code. Paste the Private Guest Code or ticket link from registration — or ask an organizer to re-send your existing code.";
+
 export default function FindTicketsPage() {
   const [guestCode, setGuestCode] = useState("");
-  const [votingCredential, setVotingCredential] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ticket, setTicket] = useState<TicketResult | null>(null);
   const [booking, setBooking] = useState<BookingResult | null>(null);
 
   const hasResult = Boolean(ticket || booking);
-  const needsVoteCode = isTicketNumberInput(guestCode);
+  const looksLikePublicRef =
+    isTicketNumberInput(guestCode) || isBookingRefInput(guestCode);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -95,26 +98,21 @@ export default function FindTicketsPage() {
 
     try {
       const trimmed = guestCode.trim();
-      const body = needsVoteCode
-        ? {
-            ticketNumber: trimmed,
-            votingCredential: votingCredential.trim(),
-          }
-        : { guestCode: trimmed };
+      // Ticket IDs / booking refs are guessable public numbers — never solicit a
+      // second factor attendees were not shown (voting codes are not on the stub).
+      if (isTicketNumberInput(trimmed) || isBookingRefInput(trimmed)) {
+        setError(PUBLIC_REF_HINT);
+        return;
+      }
 
       const res = await fetch("/api/booking/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ guestCode: trimmed }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(
-          data.error ||
-            (needsVoteCode
-              ? "Could not find that ticket."
-              : "Could not verify that private guest code."),
-        );
+        setError(data.error || "Could not verify that private guest code.");
         return;
       }
 
@@ -166,20 +164,20 @@ export default function FindTicketsPage() {
         <p className="script-mark text-2xl text-[var(--red)]">Already registered?</p>
         <h1 className="brand-mark text-4xl text-[var(--red)]">Find My Ticket</h1>
         <p className="mt-2 text-[var(--ink-soft)]">
-          Use your Private Guest Code or ticket link — or your Ticket ID with the voting
-          code from your stub.
+          Enter the Private Guest Code from registration. One code is enough — no booking
+          reference or Ticket ID needed.
         </p>
 
         {!hasResult ? (
           <form onSubmit={onSubmit} className="panel mt-8 space-y-4 p-5">
             <div>
               <label className="label" htmlFor="guestCode">
-                Private Guest Code or Ticket ID
+                Private Guest Code
               </label>
               <textarea
                 id="guestCode"
                 className="field min-h-28 font-mono text-sm"
-                placeholder="Private guest code, ticket link, or Ticket ID (UIJ2026-#####-NN)"
+                placeholder="Paste your private guest code, ticket link, or booking link"
                 value={guestCode}
                 onChange={(e) => setGuestCode(e.target.value)}
                 required
@@ -187,28 +185,11 @@ export default function FindTicketsPage() {
                 autoFocus
               />
               <p className="mt-2 text-xs text-[var(--ink-soft)]">
-                {needsVoteCode
-                  ? "Ticket IDs need the voting code printed on your ticket stub."
-                  : "Paste the code or link from registration. A Ticket ID alone will not open a ticket."}
+                {looksLikePublicRef
+                  ? "Ticket IDs and booking references are public numbers — they cannot open a ticket. Use your Private Guest Code or ticket link instead."
+                  : "Use the code or link you received when you registered. Public reference numbers alone will not open a ticket."}
               </p>
             </div>
-
-            {needsVoteCode && (
-              <div>
-                <label className="label" htmlFor="votingCredential">
-                  Voting code (required with Ticket ID)
-                </label>
-                <input
-                  id="votingCredential"
-                  className="field font-mono"
-                  value={votingCredential}
-                  onChange={(e) => setVotingCredential(e.target.value.toUpperCase())}
-                  placeholder="From your ticket stub"
-                  autoComplete="one-time-code"
-                  required
-                />
-              </div>
-            )}
 
             {error && <p className="font-semibold text-[var(--red)]">{error}</p>}
             <button className="btn btn-primary w-full" type="submit" disabled={loading}>

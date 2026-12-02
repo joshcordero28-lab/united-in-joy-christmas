@@ -208,7 +208,7 @@ export function TicketVerifyPanel({
                   className="field font-mono"
                   value={votingCredential}
                   onChange={(e) => setVotingCredential(e.target.value.toUpperCase())}
-                  placeholder="From your ticket stub"
+                  placeholder="From your ticket link or QR"
                   autoComplete="one-time-code"
                   required
                 />
