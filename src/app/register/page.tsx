@@ -217,6 +217,9 @@ export default function RegisterPage() {
 
         {!result ? (
           <form id="register-form" onSubmit={onSubmit} className="panel mt-8 space-y-4 p-5">
+            <p className="rounded-xl border border-[var(--gold)]/40 bg-[var(--cream-deep)] p-3 text-sm text-[var(--ink)]">
+              Children age 3 and above must be registered as attendees.
+            </p>
             <fieldset className="space-y-2">
               <legend className="label !mb-2">Who are you registering?</legend>
               <div className="grid gap-2 sm:grid-cols-2">
