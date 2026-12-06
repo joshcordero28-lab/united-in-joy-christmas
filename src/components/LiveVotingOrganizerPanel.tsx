@@ -24,6 +24,8 @@ type PollView = {
   remainingMs: number;
   choices: ChoiceView[];
   totalVotes: number;
+  votePath?: string;
+  projectorPath?: string;
   voteUrl: string;
   projectorUrl: string;
   result: {
@@ -31,6 +33,31 @@ type PollView = {
     winners: { id: string; label: string; votes: number }[];
   } | null;
 };
+
+/** Prefer the browser origin so Open/QR always hit this host, not a stale APP_BASE_URL. */
+function guestLinks(poll: PollView) {
+  const origin =
+    typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin.replace(/\/$/, "")
+      : "";
+  const votePath = poll.votePath || `/live-vote/${encodeURIComponent(poll.publicId)}`;
+  const projectorPath =
+    poll.projectorPath || `${votePath.replace(/\/$/, "")}/projector`;
+  if (!origin) {
+    return {
+      votePath,
+      projectorPath,
+      voteUrl: poll.voteUrl,
+      projectorUrl: poll.projectorUrl,
+    };
+  }
+  return {
+    votePath,
+    projectorPath,
+    voteUrl: `${origin}${votePath}`,
+    projectorUrl: `${origin}${projectorPath}`,
+  };
+}
 
 type DraftChoice = { key: string; id?: string; label: string };
 
@@ -111,20 +138,21 @@ export function LiveVotingOrganizerPanel({
   }, [selectedId]);
 
   useEffect(() => {
-    if (!selected?.voteUrl) {
+    if (!selected?.publicId) {
       setQr(null);
       return;
     }
     let cancelled = false;
     (async () => {
       const { qrDataUrl } = await import("@/lib/tickets");
-      const dataUrl = await qrDataUrl(selected.voteUrl);
+      const { voteUrl } = guestLinks(selected);
+      const dataUrl = await qrDataUrl(voteUrl);
       if (!cancelled) setQr(dataUrl);
     })();
     return () => {
       cancelled = true;
     };
-  }, [selected?.voteUrl]);
+  }, [selected?.publicId, selected?.votePath, selected?.voteUrl]);
 
   useEffect(() => {
     if (!selected || (selected.phase !== "open" && selected.phase !== "waiting")) return;
@@ -545,16 +573,23 @@ export function LiveVotingOrganizerPanel({
             <div className="grid gap-4 md:grid-cols-2">
               <div className="rounded-xl border border-[var(--red)]/10 p-3">
                 <p className="text-sm font-extrabold text-[var(--green)]">Links & QR</p>
+                {(() => {
+                  const links = guestLinks(selected);
+                  return (
+                    <>
+                <p className="mt-2 text-xs text-[var(--ink-soft)]">
+                  Poll id: <code className="font-mono">{selected.publicId}</code>
+                </p>
                 <p className="mt-2 break-all text-xs text-[var(--ink-soft)]">
-                  Vote: {selected.voteUrl}
+                  Vote: {links.voteUrl}
                 </p>
                 <p className="mt-1 break-all text-xs text-[var(--ink-soft)]">
-                  Projector: {selected.projectorUrl}
+                  Projector: {links.projectorUrl}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <a
                     className="btn btn-secondary !min-h-10 !px-3 !text-sm"
-                    href={selected.projectorUrl}
+                    href={links.projectorPath}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -562,13 +597,16 @@ export function LiveVotingOrganizerPanel({
                   </a>
                   <a
                     className="btn btn-secondary !min-h-10 !px-3 !text-sm"
-                    href={selected.voteUrl}
+                    href={links.votePath}
                     target="_blank"
                     rel="noreferrer"
                   >
                     Open guest page
                   </a>
                 </div>
+                    </>
+                  );
+                })()}
                 {qr && (
                   <div className="mt-3 max-w-[180px]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

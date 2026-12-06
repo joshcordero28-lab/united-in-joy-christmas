@@ -40,20 +40,32 @@ type PollRow = {
   choices: { id: string; label: string; sortOrder: number }[];
 };
 
+/** Opaque public slug for guest/projector URLs. Prefixed so it never looks like a cuid. */
 export function generateLivePollPublicId(): string {
-  return randomBytes(9).toString("base64url");
+  return `lv_${randomBytes(9).toString("base64url")}`;
 }
 
 export function appBaseUrl(): string {
   return (process.env.APP_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
 }
 
-export function liveVoteUrl(publicId: string): string {
-  return `${appBaseUrl()}/live-vote/${encodeURIComponent(publicId)}`;
+/** Path-only guest URL (preferred in the browser so links match the host you are on). */
+export function liveVotePath(publicId: string): string {
+  return `/live-vote/${encodeURIComponent(publicId)}`;
 }
 
-export function liveProjectorUrl(publicId: string): string {
-  return `${liveVoteUrl(publicId)}/projector`;
+export function liveProjectorPath(publicId: string): string {
+  return `${liveVotePath(publicId)}/projector`;
+}
+
+export function liveVoteUrl(publicId: string, origin?: string): string {
+  const base = (origin || appBaseUrl()).replace(/\/$/, "");
+  return `${base}${liveVotePath(publicId)}`;
+}
+
+export function liveProjectorUrl(publicId: string, origin?: string): string {
+  const base = (origin || appBaseUrl()).replace(/\/$/, "");
+  return `${base}${liveProjectorPath(publicId)}`;
 }
 
 /** Derive phase from status + server timestamps (never from client clocks). */
@@ -112,15 +124,28 @@ export async function ensureLivePollClosedIfExpired(
   return poll;
 }
 
+/**
+ * Resolve a guest/projector slug. Prefer publicId; also accept the internal cuid
+ * so a mistaken organizer link that used `id` still loads instead of 404ing.
+ */
 export async function ensureLivePollClosedIfExpiredByPublicId(
-  publicId: string,
+  slug: string,
 ): Promise<PollRow | null> {
-  const poll = await prisma.livePoll.findUnique({
-    where: { publicId },
+  const key = slug.trim();
+  if (!key) return null;
+
+  const byPublicId = await prisma.livePoll.findUnique({
+    where: { publicId: key },
     select: { id: true },
   });
-  if (!poll) return null;
-  return ensureLivePollClosedIfExpired(poll.id);
+  if (byPublicId) return ensureLivePollClosedIfExpired(byPublicId.id);
+
+  const byId = await prisma.livePoll.findUnique({
+    where: { id: key },
+    select: { id: true },
+  });
+  if (!byId) return null;
+  return ensureLivePollClosedIfExpired(byId.id);
 }
 
 export async function tallyLivePollVotes(
@@ -220,6 +245,8 @@ export async function buildOrganizerPollView(poll: PollRow, now: Date = new Date
     remainingMs: remainingMsForPoll(poll, phase, now),
     choices,
     totalVotes,
+    votePath: liveVotePath(poll.publicId),
+    projectorPath: liveProjectorPath(poll.publicId),
     voteUrl: liveVoteUrl(poll.publicId),
     projectorUrl: liveProjectorUrl(poll.publicId),
     result: phase === "closed" ? buildResultSummary(choices) : null,

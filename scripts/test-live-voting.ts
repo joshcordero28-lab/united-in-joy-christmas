@@ -155,6 +155,16 @@ async function main() {
     pass("QR/public page shows waiting before start");
   }
 
+  {
+    // Mistaken links that used the internal cuid must not 404.
+    const { res, json } = await req(`/api/live-voting/${poll.id}`);
+    assert(
+      res.ok && json.publicId === poll.publicId && json.phase === "waiting",
+      "Public API resolves internal id slug",
+    );
+    pass("Guest API accepts internal id as well as publicId");
+  }
+
   // Start voting
   const { res: startRes, json: startJson } = await req(
     `/api/organizer/live-voting/${poll.id}/start`,
