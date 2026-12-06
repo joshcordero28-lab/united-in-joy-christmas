@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import {
+  groupPrivateGuestCodeForParty,
+  privateGuestCodeForAttendee,
+} from "@/lib/private-guest-code";
 import { getStaffSession, requireStaff } from "@/lib/session";
 
 /** Escape CSV cells and neutralize spreadsheet formula injection (=, +, -, @, tab, CR). */
@@ -31,18 +35,32 @@ export async function GET(request: Request) {
         orderBy: { fullName: "asc" },
         include: {
           registrationParty: {
-            select: { id: true, managerName: true, contactPhone: true, contactEmail: true },
+            select: {
+              id: true,
+              managerName: true,
+              contactPhone: true,
+              contactEmail: true,
+              bookingRef: true,
+              // Organizer-only export: same Group Private Guest Code as UI / Find My Ticket.
+              managerToken: true,
+            },
           },
           audienceVotes: {
             select: { castBy: true, group: { select: { groupName: true } } },
           },
         },
       });
+      // Keep legacy columns; add public ticket # + Private Guest Codes (same helpers as UI).
+      // `id` remains the internal attendee cuid — use ticketNumber for the public Ticket ID.
       const header = [
         "id",
         "fullName",
         "phone",
         "email",
+        "ticketNumber",
+        "privateGuestCode",
+        "groupPrivateGuestCode",
+        "bookingRef",
         "status",
         "registeredAt",
         "checkedInAt",
@@ -63,6 +81,10 @@ export async function GET(request: Request) {
             r.fullName,
             r.phone,
             r.email,
+            r.ticketNumber || "",
+            privateGuestCodeForAttendee(r) || "",
+            groupPrivateGuestCodeForParty(r.registrationParty) || "",
+            r.registrationParty.bookingRef || "",
             r.status,
             r.registeredAt.toISOString(),
             r.checkedInAt?.toISOString() || "",

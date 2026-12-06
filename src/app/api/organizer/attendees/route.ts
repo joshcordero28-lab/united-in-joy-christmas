@@ -4,6 +4,10 @@ import { getStaffSession, requireStaff } from "@/lib/session";
 import { getEventConfig } from "@/lib/event";
 import { attendeeIsEligible } from "@/lib/vote-entitlements";
 import { ticketStaffRef } from "@/lib/attendee-removal";
+import {
+  groupPrivateGuestCodeForParty,
+  privateGuestCodeForAttendee,
+} from "@/lib/private-guest-code";
 
 function maskContact(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -191,8 +195,6 @@ export async function GET(request: Request) {
         const voidedVote = a.audienceVotes.find((v) => v.voidedAt);
         // Existing codes only — never rotate here. Soft-removed / revoked tickets are
         // not valid recovery codes (token may already be rotated on remove).
-        const canRevealPrivateCode =
-          isOrganizer && (a.status === "ISSUED" || a.status === "PENDING");
         return {
           id: a.id,
           fullName: a.fullName,
@@ -203,10 +205,10 @@ export async function GET(request: Request) {
           bookingRef: a.registrationParty.bookingRef,
           ticketRef: ticketStaffRef(a.ticketToken),
           /** Individual Private Guest Code (ticketToken) — Find My Ticket for this guest. Organizer only. */
-          privateGuestCode: canRevealPrivateCode ? a.ticketToken : null,
+          privateGuestCode: isOrganizer ? privateGuestCodeForAttendee(a) : null,
           /** Group Private Guest Code (managerToken) — Find My Ticket / Manage for the booking. Organizer only. */
           groupPrivateGuestCode: isOrganizer
-            ? a.registrationParty.managerToken
+            ? groupPrivateGuestCodeForParty(a.registrationParty)
             : null,
           registeredAt: a.registeredAt,
           issuedAt: a.issuedAt,
