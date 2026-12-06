@@ -55,6 +55,13 @@ enum VoteCastBy {
   MANAGER
 }
 
+/// Live Voting (timed polls) — separate from Audience Choice talent ballot.
+enum LivePollStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
 model EventConfig {
   id                        String           @id @default("default")
   name                      String           @default("United in Joy Christmas 2026")
@@ -153,6 +160,8 @@ model Attendee {
   groupMemberships   TalentGroupMember[]
   /// Vote entitlement consumed for this attendee (at most one).
   audienceVotes      AudienceVote[]
+  /// Timed Live Voting ballots cast by this attendee (one per poll).
+  livePollVotes      LivePollVote[]
 
   @@index([fullName])
   @@index([status])
@@ -314,4 +323,59 @@ model IdempotencyRecord {
   updatedAt    DateTime @updatedAt
 
   @@index([createdAt])
+}
+
+/// Organizer-created timed poll for Live Voting (talent rounds, guest awards, etc.).
+model LivePoll {
+  id              String         @id @default(cuid())
+  /// Opaque public id used in guest/projector URLs and QR codes (not a secret).
+  publicId        String         @unique
+  title           String
+  status          LivePollStatus @default(DRAFT)
+  /// Voting window length in seconds (editable only while DRAFT). Default 60.
+  durationSeconds Int            @default(60)
+  /// Server clock when voting opened (set on Start). Null while DRAFT.
+  opensAt         DateTime?
+  /// Server clock when voting ends (opensAt + duration, or early close time).
+  closesAt        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  choices LivePollChoice[]
+  votes   LivePollVote[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model LivePollChoice {
+  id        String   @id @default(cuid())
+  pollId    String
+  label     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  poll  LivePoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes LivePollVote[]
+
+  @@index([pollId, sortOrder])
+}
+
+/// One Live Voting ballot per eligible attendee per poll (atomic uniqueness).
+model LivePollVote {
+  id        String   @id @default(cuid())
+  pollId    String
+  choiceId  String
+  voterId   String
+  createdAt DateTime @default(now())
+
+  poll   LivePoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  choice LivePollChoice @relation(fields: [choiceId], references: [id], onDelete: Restrict)
+  voter  Attendee       @relation(fields: [voterId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, voterId])
+  @@index([pollId])
+  @@index([choiceId])
+  @@index([voterId])
 }

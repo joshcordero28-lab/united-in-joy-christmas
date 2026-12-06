@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { ClientSiteHeader } from "@/components/ClientSiteHeader";
+import { LiveVotingOrganizerPanel } from "@/components/LiveVotingOrganizerPanel";
 import { SiteFooter } from "@/components/SiteFooter";
 
 type Dashboard = {
@@ -1137,6 +1138,17 @@ export default function OrganizerPage() {
             )}
           </div>
         </section>
+
+        <LiveVotingOrganizerPanel
+          onMessage={(msg) => {
+            setMessage(msg);
+            setError(null);
+          }}
+          onError={(msg) => {
+            setError(msg);
+            setMessage(null);
+          }}
+        />
 
         <section className="panel p-5">
           <h2 className="brand-mark text-2xl text-[var(--red)]">Audience Choice (private)</h2>

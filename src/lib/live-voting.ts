@@ -1,0 +1,227 @@
+import { randomBytes } from "crypto";
+import { LivePollStatus, Prisma } from "@prisma/client";
+import { prisma } from "./db";
+
+export type LivePollPhase = "draft" | "waiting" | "open" | "closed";
+
+export type LivePollChoiceView = {
+  id: string;
+  label: string;
+  sortOrder: number;
+  votes: number;
+};
+
+export type LivePollPublicSnapshot = {
+  publicId: string;
+  title: string;
+  phase: LivePollPhase;
+  durationSeconds: number;
+  opensAt: string | null;
+  closesAt: string | null;
+  serverNow: string;
+  remainingMs: number;
+  choices: LivePollChoiceView[];
+  totalVotes: number;
+  /** Present when phase === "closed". */
+  result: {
+    kind: "winner" | "tie" | "no_votes";
+    winners: { id: string; label: string; votes: number }[];
+  } | null;
+};
+
+type PollRow = {
+  id: string;
+  publicId: string;
+  title: string;
+  status: LivePollStatus;
+  durationSeconds: number;
+  opensAt: Date | null;
+  closesAt: Date | null;
+  choices: { id: string; label: string; sortOrder: number }[];
+};
+
+export function generateLivePollPublicId(): string {
+  return randomBytes(9).toString("base64url");
+}
+
+export function appBaseUrl(): string {
+  return (process.env.APP_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+}
+
+export function liveVoteUrl(publicId: string): string {
+  return `${appBaseUrl()}/live-vote/${encodeURIComponent(publicId)}`;
+}
+
+export function liveProjectorUrl(publicId: string): string {
+  return `${liveVoteUrl(publicId)}/projector`;
+}
+
+/** Derive phase from status + server timestamps (never from client clocks). */
+export function deriveLivePollPhase(
+  poll: { status: LivePollStatus; opensAt: Date | null; closesAt: Date | null },
+  now: Date = new Date(),
+): LivePollPhase {
+  if (poll.status === LivePollStatus.DRAFT) return "draft";
+  if (poll.status === LivePollStatus.CLOSED) return "closed";
+  if (poll.closesAt && now.getTime() >= poll.closesAt.getTime()) return "closed";
+  if (poll.opensAt && now.getTime() >= poll.opensAt.getTime()) return "open";
+  // OPEN status but opensAt in the future (shouldn't happen) — treat as waiting.
+  return "waiting";
+}
+
+export function remainingMsForPoll(
+  poll: { closesAt: Date | null },
+  phase: LivePollPhase,
+  now: Date = new Date(),
+): number {
+  if (phase !== "open" || !poll.closesAt) return 0;
+  return Math.max(0, poll.closesAt.getTime() - now.getTime());
+}
+
+/**
+ * Persist CLOSED when the timer has elapsed while status is still OPEN.
+ * Safe to call on every read/vote — idempotent.
+ */
+export async function ensureLivePollClosedIfExpired(
+  pollId: string,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<PollRow | null> {
+  const poll = await db.livePoll.findUnique({
+    where: { id: pollId },
+    include: {
+      choices: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+    },
+  });
+  if (!poll) return null;
+
+  const now = new Date();
+  if (
+    poll.status === LivePollStatus.OPEN &&
+    poll.closesAt &&
+    now.getTime() >= poll.closesAt.getTime()
+  ) {
+    const updated = await db.livePoll.update({
+      where: { id: poll.id },
+      data: { status: LivePollStatus.CLOSED },
+      include: {
+        choices: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+      },
+    });
+    return updated;
+  }
+  return poll;
+}
+
+export async function ensureLivePollClosedIfExpiredByPublicId(
+  publicId: string,
+): Promise<PollRow | null> {
+  const poll = await prisma.livePoll.findUnique({
+    where: { publicId },
+    select: { id: true },
+  });
+  if (!poll) return null;
+  return ensureLivePollClosedIfExpired(poll.id);
+}
+
+export async function tallyLivePollVotes(
+  pollId: string,
+  choiceIds: string[],
+): Promise<Map<string, number>> {
+  const tallies = await prisma.livePollVote.groupBy({
+    by: ["choiceId"],
+    where: { pollId },
+    _count: { _all: true },
+  });
+  const map = new Map<string, number>(choiceIds.map((id) => [id, 0]));
+  for (const row of tallies) {
+    map.set(row.choiceId, row._count._all);
+  }
+  return map;
+}
+
+export function buildResultSummary(
+  choices: LivePollChoiceView[],
+): LivePollPublicSnapshot["result"] {
+  const total = choices.reduce((s, c) => s + c.votes, 0);
+  if (total === 0) {
+    return { kind: "no_votes", winners: [] };
+  }
+  const top = Math.max(...choices.map((c) => c.votes));
+  const winners = choices
+    .filter((c) => c.votes === top)
+    .map((c) => ({ id: c.id, label: c.label, votes: c.votes }));
+  return {
+    kind: winners.length > 1 ? "tie" : "winner",
+    winners,
+  };
+}
+
+export async function buildPublicSnapshot(
+  poll: PollRow,
+  now: Date = new Date(),
+): Promise<LivePollPublicSnapshot> {
+  const phase = deriveLivePollPhase(poll, now);
+  const counts =
+    phase === "draft"
+      ? new Map(poll.choices.map((c) => [c.id, 0]))
+      : await tallyLivePollVotes(
+          poll.id,
+          poll.choices.map((c) => c.id),
+        );
+
+  const choices: LivePollChoiceView[] = poll.choices.map((c) => ({
+    id: c.id,
+    label: c.label,
+    sortOrder: c.sortOrder,
+    votes: counts.get(c.id) ?? 0,
+  }));
+  const totalVotes = choices.reduce((s, c) => s + c.votes, 0);
+
+  return {
+    publicId: poll.publicId,
+    title: poll.title,
+    phase: phase === "draft" ? "waiting" : phase, // guests/projector never see draft as draft via public id after start; draft polls may still be previewed by projector before start
+    durationSeconds: poll.durationSeconds,
+    opensAt: poll.opensAt?.toISOString() ?? null,
+    closesAt: poll.closesAt?.toISOString() ?? null,
+    serverNow: now.toISOString(),
+    remainingMs: remainingMsForPoll(poll, phase, now),
+    choices,
+    totalVotes,
+    result: phase === "closed" ? buildResultSummary(choices) : null,
+  };
+}
+
+/** Organizer-facing snapshot includes draft phase and poll id. */
+export async function buildOrganizerPollView(poll: PollRow, now: Date = new Date()) {
+  const phase = deriveLivePollPhase(poll, now);
+  const counts = await tallyLivePollVotes(
+    poll.id,
+    poll.choices.map((c) => c.id),
+  );
+  const choices: LivePollChoiceView[] = poll.choices.map((c) => ({
+    id: c.id,
+    label: c.label,
+    sortOrder: c.sortOrder,
+    votes: counts.get(c.id) ?? 0,
+  }));
+  const totalVotes = choices.reduce((s, c) => s + c.votes, 0);
+
+  return {
+    id: poll.id,
+    publicId: poll.publicId,
+    title: poll.title,
+    status: poll.status,
+    phase,
+    durationSeconds: poll.durationSeconds,
+    opensAt: poll.opensAt?.toISOString() ?? null,
+    closesAt: poll.closesAt?.toISOString() ?? null,
+    serverNow: now.toISOString(),
+    remainingMs: remainingMsForPoll(poll, phase, now),
+    choices,
+    totalVotes,
+    voteUrl: liveVoteUrl(poll.publicId),
+    projectorUrl: liveProjectorUrl(poll.publicId),
+    result: phase === "closed" ? buildResultSummary(choices) : null,
+  };
+}

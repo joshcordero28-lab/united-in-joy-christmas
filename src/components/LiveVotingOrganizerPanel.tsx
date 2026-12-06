@@ -1,0 +1,626 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { formatDuration, LiveCountdown } from "@/components/LiveCountdown";
+import { SaveQrButton } from "@/components/SaveQrButton";
+
+type ChoiceView = {
+  id: string;
+  label: string;
+  sortOrder: number;
+  votes: number;
+};
+
+type PollView = {
+  id: string;
+  publicId: string;
+  title: string;
+  status: "DRAFT" | "OPEN" | "CLOSED";
+  phase: "draft" | "waiting" | "open" | "closed";
+  durationSeconds: number;
+  opensAt: string | null;
+  closesAt: string | null;
+  serverNow: string;
+  remainingMs: number;
+  choices: ChoiceView[];
+  totalVotes: number;
+  voteUrl: string;
+  projectorUrl: string;
+  result: {
+    kind: "winner" | "tie" | "no_votes";
+    winners: { id: string; label: string; votes: number }[];
+  } | null;
+};
+
+type DraftChoice = { key: string; id?: string; label: string };
+
+function minutesSeconds(total: number) {
+  return {
+    minutes: Math.floor(total / 60),
+    seconds: total % 60,
+  };
+}
+
+export function LiveVotingOrganizerPanel({
+  onMessage,
+  onError,
+}: {
+  onMessage: (msg: string) => void;
+  onError: (msg: string) => void;
+}) {
+  const [polls, setPolls] = useState<PollView[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [minutes, setMinutes] = useState(1);
+  const [seconds, setSeconds] = useState(0);
+  const [choices, setChoices] = useState<DraftChoice[]>([
+    { key: "c1", label: "" },
+    { key: "c2", label: "" },
+  ]);
+  const [qr, setQr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const selected = polls.find((p) => p.id === selectedId) || null;
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/organizer/live-voting", { cache: "no-store" });
+    if (!res.ok) {
+      if (res.status === 403) onError("Organizer only.");
+      return;
+    }
+    const data = await res.json();
+    const next = (data.polls || []) as PollView[];
+    setPolls(next);
+    setSelectedId((prev) => {
+      if (prev && next.some((p) => p.id === prev)) return prev;
+      return next[0]?.id ?? null;
+    });
+  }, [onError]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const poll = polls.find((p) => p.id === selectedId) || null;
+    if (!poll) {
+      if (selectedId === null) {
+        // Keep "New poll" form state; don't wipe while user is typing a create form.
+        setQr(null);
+      }
+      return;
+    }
+    setTitle(poll.title);
+    const ms = minutesSeconds(poll.durationSeconds);
+    setMinutes(ms.minutes);
+    setSeconds(ms.seconds);
+    setChoices(
+      poll.choices.length
+        ? poll.choices.map((c) => ({
+            key: c.id,
+            id: c.id,
+            label: c.label,
+          }))
+        : [
+            { key: "c1", label: "" },
+            { key: "c2", label: "" },
+          ],
+    );
+    // Sync editor fields when the selected poll changes (not on every live tally refresh).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedId-driven sync only
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!selected?.voteUrl) {
+      setQr(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const { qrDataUrl } = await import("@/lib/tickets");
+      const dataUrl = await qrDataUrl(selected.voteUrl);
+      if (!cancelled) setQr(dataUrl);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.voteUrl]);
+
+  useEffect(() => {
+    if (!selected || (selected.phase !== "open" && selected.phase !== "waiting")) return;
+    const timer = setInterval(() => {
+      void load();
+    }, selected.phase === "open" ? 2000 : 4000);
+    return () => clearInterval(timer);
+  }, [selected?.id, selected?.phase, load]);
+
+  function durationSecondsFromInputs() {
+    return Math.max(5, Math.floor(minutes) * 60 + Math.floor(seconds));
+  }
+
+  async function createPoll(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch("/api/organizer/live-voting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim() || "New Live Poll",
+          durationSeconds: durationSecondsFromInputs(),
+          choices: choices.map((c) => c.label.trim()).filter(Boolean),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onError(data.error || "Could not create poll.");
+        return;
+      }
+      onMessage("Live poll created.");
+      await load();
+      setSelectedId(data.poll.id);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveDraft() {
+    if (!selected || selected.status !== "DRAFT") return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/organizer/live-voting/${selected.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          durationSeconds: durationSecondsFromInputs(),
+          choices: choices
+            .map((c, index) => ({
+              id: c.id,
+              label: c.label.trim(),
+              sortOrder: index,
+            }))
+            .filter((c) => c.label),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onError(data.error || "Could not save poll.");
+        return;
+      }
+      onMessage("Poll saved.");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startPoll() {
+    if (!selected || selected.status !== "DRAFT") return;
+    setBusy(true);
+    try {
+      const saveRes = await fetch(`/api/organizer/live-voting/${selected.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          durationSeconds: durationSecondsFromInputs(),
+          choices: choices
+            .map((c, index) => ({
+              id: c.id,
+              label: c.label.trim(),
+              sortOrder: index,
+            }))
+            .filter((c) => c.label),
+        }),
+      });
+      const saveData = await saveRes.json();
+      if (!saveRes.ok) {
+        onError(saveData.error || "Could not save poll before start.");
+        return;
+      }
+
+      const res = await fetch(`/api/organizer/live-voting/${selected.id}/start`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onError(data.error || "Could not start voting.");
+        return;
+      }
+      onMessage("Voting started.");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function closePoll() {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/organizer/live-voting/${selected.id}/close`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onError(data.error || "Could not close voting.");
+        return;
+      }
+      onMessage("Voting closed.");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function duplicatePoll() {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/organizer/live-voting/${selected.id}/duplicate`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onError(data.error || "Could not duplicate poll.");
+        return;
+      }
+      onMessage("Poll duplicated as a new draft.");
+      await load();
+      setSelectedId(data.poll.id);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deletePoll() {
+    if (!selected || selected.status !== "DRAFT") return;
+    if (!confirm("Delete this draft poll?")) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/organizer/live-voting/${selected.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onError(data.error || "Could not delete poll.");
+        return;
+      }
+      onMessage("Draft poll deleted.");
+      setSelectedId(null);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function moveChoice(index: number, dir: -1 | 1) {
+    setChoices((prev) => {
+      const next = [...prev];
+      const target = index + dir;
+      if (target < 0 || target >= next.length) return prev;
+      const tmp = next[index];
+      next[index] = next[target];
+      next[target] = tmp;
+      return next;
+    });
+  }
+
+  const isDraft = !selected || selected.status === "DRAFT";
+  const durationLabel = formatDuration(
+    selected?.status === "DRAFT" ? durationSecondsFromInputs() : selected?.durationSeconds || 60,
+  );
+
+  return (
+    <section className="panel p-5">
+      <h2 className="brand-mark text-2xl text-[var(--red)]">Live Voting</h2>
+      <p className="mt-1 text-sm text-[var(--ink-soft)]">
+        Create timed polls for talent rounds, guest awards, or other activities. Guests scan a QR
+        to vote; the projector page shows live tallies. Timers use the server clock.
+      </p>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[220px_1fr]">
+        <div className="space-y-2">
+          <button
+            type="button"
+            className="btn btn-secondary !min-h-10 w-full !px-3 !text-sm"
+            disabled={busy}
+            onClick={() => {
+              setSelectedId(null);
+              setTitle("");
+              setMinutes(1);
+              setSeconds(0);
+              setChoices([
+                { key: `n-${Date.now()}-1`, label: "" },
+                { key: `n-${Date.now()}-2`, label: "" },
+              ]);
+            }}
+          >
+            New poll
+          </button>
+          <ul className="max-h-80 space-y-1 overflow-auto text-sm">
+            {polls.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className={`w-full rounded-xl border px-3 py-2 text-left ${
+                    selectedId === p.id
+                      ? "border-[var(--gold)] bg-[var(--cream-deep)]"
+                      : "border-[var(--red)]/10 bg-white"
+                  }`}
+                  onClick={() => setSelectedId(p.id)}
+                >
+                  <span className="font-extrabold text-[var(--ink)]">{p.title}</span>
+                  <span className="mt-0.5 block text-xs text-[var(--ink-soft)]">
+                    {p.phase} · {formatDuration(p.durationSeconds)}
+                  </span>
+                </button>
+              </li>
+            ))}
+            {polls.length === 0 && (
+              <li className="text-[var(--ink-soft)]">No polls yet — create one.</li>
+            )}
+          </ul>
+        </div>
+
+        <div className="space-y-4">
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              if (selected) {
+                e.preventDefault();
+                void saveDraft();
+              } else {
+                void createPoll(e);
+              }
+            }}
+          >
+            <label className="block text-sm font-extrabold">
+              Poll title
+              <input
+                className="mt-1 w-full rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                disabled={!isDraft}
+                required
+              />
+            </label>
+
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-sm font-extrabold">
+                Minutes
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  className="mt-1 w-20 rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
+                  value={minutes}
+                  onChange={(e) => setMinutes(Number(e.target.value) || 0)}
+                  disabled={!isDraft}
+                />
+              </label>
+              <label className="text-sm font-extrabold">
+                Seconds
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  className="mt-1 w-20 rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
+                  value={seconds}
+                  onChange={(e) => setSeconds(Number(e.target.value) || 0)}
+                  disabled={!isDraft}
+                />
+              </label>
+              <p className="pb-2 text-sm text-[var(--ink-soft)]">
+                Duration: <strong>{durationLabel}</strong>
+              </p>
+            </div>
+
+            <div>
+              <p className="text-sm font-extrabold">Choices</p>
+              <ul className="mt-2 space-y-2">
+                {choices.map((c, index) => (
+                  <li key={c.key} className="flex flex-wrap items-center gap-2">
+                    <input
+                      className="min-w-[12rem] flex-1 rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
+                      value={c.label}
+                      placeholder={`Choice ${index + 1}`}
+                      disabled={!isDraft}
+                      onChange={(e) =>
+                        setChoices((prev) =>
+                          prev.map((row) =>
+                            row.key === c.key ? { ...row, label: e.target.value } : row,
+                          ),
+                        )
+                      }
+                    />
+                    {isDraft && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-secondary !min-h-9 !px-2 !text-xs"
+                          onClick={() => moveChoice(index, -1)}
+                          disabled={index === 0}
+                        >
+                          Up
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary !min-h-9 !px-2 !text-xs"
+                          onClick={() => moveChoice(index, 1)}
+                          disabled={index === choices.length - 1}
+                        >
+                          Down
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger !min-h-9 !px-2 !text-xs"
+                          onClick={() =>
+                            setChoices((prev) => prev.filter((row) => row.key !== c.key))
+                          }
+                          disabled={choices.length <= 2}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {isDraft && (
+                <button
+                  type="button"
+                  className="btn btn-secondary mt-2 !min-h-10 !px-3 !text-sm"
+                  onClick={() =>
+                    setChoices((prev) => [
+                      ...prev,
+                      { key: `n-${Date.now()}`, label: "" },
+                    ])
+                  }
+                >
+                  Add choice
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {!selected && (
+                <button type="submit" className="btn btn-primary !min-h-10 !text-sm" disabled={busy}>
+                  Create poll
+                </button>
+              )}
+              {selected?.status === "DRAFT" && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary !min-h-10 !text-sm"
+                    disabled={busy}
+                    onClick={() => void saveDraft()}
+                  >
+                    Save draft
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary !min-h-10 !text-sm"
+                    disabled={busy}
+                    onClick={() => void startPoll()}
+                  >
+                    Start Voting ({durationLabel})
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger !min-h-10 !text-sm"
+                    disabled={busy}
+                    onClick={() => void deletePoll()}
+                  >
+                    Delete draft
+                  </button>
+                </>
+              )}
+              {selected?.phase === "open" && (
+                <button
+                  type="button"
+                  className="btn btn-danger !min-h-10 !text-sm"
+                  disabled={busy}
+                  onClick={() => void closePoll()}
+                >
+                  Close Voting Now
+                </button>
+              )}
+              {selected && selected.status !== "DRAFT" && (
+                <button
+                  type="button"
+                  className="btn btn-secondary !min-h-10 !text-sm"
+                  disabled={busy}
+                  onClick={() => void duplicatePoll()}
+                >
+                  Duplicate for new round
+                </button>
+              )}
+            </div>
+          </form>
+
+          {selected && (
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-[var(--red)]/10 p-3">
+                <p className="text-sm font-extrabold text-[var(--green)]">Links & QR</p>
+                <p className="mt-2 break-all text-xs text-[var(--ink-soft)]">
+                  Vote: {selected.voteUrl}
+                </p>
+                <p className="mt-1 break-all text-xs text-[var(--ink-soft)]">
+                  Projector: {selected.projectorUrl}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <a
+                    className="btn btn-secondary !min-h-10 !px-3 !text-sm"
+                    href={selected.projectorUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open projector
+                  </a>
+                  <a
+                    className="btn btn-secondary !min-h-10 !px-3 !text-sm"
+                    href={selected.voteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open guest page
+                  </a>
+                </div>
+                {qr && (
+                  <div className="mt-3 max-w-[180px]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={qr} alt="Voting QR code" className="w-full rounded-xl bg-white p-2" />
+                    <SaveQrButton
+                      qrDataUrl={qr}
+                      fileName={`live-vote-${selected.publicId}.png`}
+                      className="btn btn-secondary mt-2 w-full !min-h-10 !text-sm"
+                      label="Save QR"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-[var(--red)]/10 p-3">
+                <p className="text-sm font-extrabold text-[var(--green)]">Live status</p>
+                <p className="mt-1 text-sm text-[var(--ink-soft)]">
+                  Phase: <strong>{selected.phase}</strong> · Votes: {selected.totalVotes}
+                </p>
+                {selected.phase === "open" && (
+                  <p className="mt-2">
+                    Remaining:{" "}
+                    <LiveCountdown
+                      serverNow={selected.serverNow}
+                      closesAt={selected.closesAt}
+                      remainingMs={selected.remainingMs}
+                      className="brand-mark text-2xl tabular-nums text-[var(--red)]"
+                      onExpire={() => void load()}
+                    />
+                  </p>
+                )}
+                <ul className="mt-3 space-y-1 text-sm">
+                  {selected.choices.map((c) => (
+                    <li key={c.id}>
+                      {c.label}: <strong>{c.votes}</strong>
+                    </li>
+                  ))}
+                </ul>
+                {selected.result && (
+                  <p className="mt-3 text-sm font-extrabold text-[var(--red)]">
+                    {selected.result.kind === "no_votes" && "No votes cast"}
+                    {selected.result.kind === "tie" &&
+                      `Tie: ${selected.result.winners.map((w) => w.label).join(", ")}`}
+                    {selected.result.kind === "winner" &&
+                      `Winner: ${selected.result.winners[0]?.label} (${selected.result.winners[0]?.votes})`}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
