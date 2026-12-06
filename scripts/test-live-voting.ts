@@ -3,6 +3,14 @@
  * Usage: BASE_URL=http://127.0.0.1:3000 npx tsx scripts/test-live-voting.ts
  */
 
+import {
+  appBaseUrl,
+  liveProjectorUrl,
+  liveVotePath,
+  liveVoteUrl,
+  normalizeAppBaseUrl,
+} from "../src/lib/live-voting";
+
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3000";
 
 type Jar = Map<string, string>;
@@ -70,6 +78,48 @@ async function clearLimits() {
 async function main() {
   const results: string[] = [];
   const pass = (m: string) => results.push(`PASS: ${m}`);
+
+  // Unit: scheme-less APP_BASE_URL must not become a relative path (doubled host).
+  {
+    const prev = process.env.APP_BASE_URL;
+    try {
+      process.env.APP_BASE_URL = "united-in-joy.apps.grok.bot";
+      assert(
+        normalizeAppBaseUrl("united-in-joy.apps.grok.bot") ===
+          "https://united-in-joy.apps.grok.bot",
+        "normalize scheme-less host → https",
+      );
+      assert(appBaseUrl() === "https://united-in-joy.apps.grok.bot", "appBaseUrl reads env");
+      const vote = liveVoteUrl("lv_testPoll");
+      const proj = liveProjectorUrl("lv_testPoll");
+      assert(
+        vote === "https://united-in-joy.apps.grok.bot/live-vote/lv_testPoll",
+        `voteUrl absolute: ${vote}`,
+      );
+      assert(
+        proj === "https://united-in-joy.apps.grok.bot/live-vote/lv_testPoll/projector",
+        `projectorUrl absolute: ${proj}`,
+      );
+      assert(!vote.includes(".bot/united-in-joy"), "voteUrl must not double the host");
+      assert(
+        liveVotePath("lv_testPoll") === "/live-vote/lv_testPoll",
+        "path-only guest link",
+      );
+      assert(
+        normalizeAppBaseUrl("https://example.com/") === "https://example.com",
+        "keeps existing scheme",
+      );
+      assert(
+        normalizeAppBaseUrl("127.0.0.1:3000") === "http://127.0.0.1:3000",
+        "local scheme-less → http",
+      );
+      pass("Scheme-less APP_BASE_URL normalized (no doubled host)");
+    } finally {
+      if (prev === undefined) delete process.env.APP_BASE_URL;
+      else process.env.APP_BASE_URL = prev;
+    }
+  }
+
   await clearLimits();
   const stamp = Date.now();
 

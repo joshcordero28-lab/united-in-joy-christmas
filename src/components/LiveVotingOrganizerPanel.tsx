@@ -43,6 +43,8 @@ function guestLinks(poll: PollView) {
   const votePath = poll.votePath || `/live-vote/${encodeURIComponent(poll.publicId)}`;
   const projectorPath =
     poll.projectorPath || `${votePath.replace(/\/$/, "")}/projector`;
+  // Prefer same-origin absolute URLs for display/QR/copy. Paths power Open buttons
+  // so a scheme-less APP_BASE_URL can never become `/host/live-vote/...`.
   if (!origin) {
     return {
       votePath,

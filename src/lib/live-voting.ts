@@ -45,8 +45,28 @@ export function generateLivePollPublicId(): string {
   return `lv_${randomBytes(9).toString("base64url")}`;
 }
 
+/**
+ * Normalize APP_BASE_URL / origin. A scheme-less value like
+ * `united-in-joy.apps.grok.bot` must become an absolute URL — otherwise
+ * browsers treat it as a path and double the host
+ * (`/united-in-joy.apps.grok.bot/live-vote/...`).
+ */
+export function normalizeAppBaseUrl(raw: string): string {
+  let base = raw.trim().replace(/\/$/, "");
+  if (!base) return "http://127.0.0.1:3000";
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(base)) {
+    const host = base.replace(/^\/+/, "");
+    const isLocal =
+      /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host) ||
+      host.startsWith("localhost:") ||
+      host.startsWith("127.0.0.1:");
+    base = `${isLocal ? "http" : "https"}://${host}`;
+  }
+  return base.replace(/\/$/, "");
+}
+
 export function appBaseUrl(): string {
-  return (process.env.APP_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+  return normalizeAppBaseUrl(process.env.APP_BASE_URL || "http://127.0.0.1:3000");
 }
 
 /** Path-only guest URL (preferred in the browser so links match the host you are on). */
@@ -59,12 +79,12 @@ export function liveProjectorPath(publicId: string): string {
 }
 
 export function liveVoteUrl(publicId: string, origin?: string): string {
-  const base = (origin || appBaseUrl()).replace(/\/$/, "");
+  const base = normalizeAppBaseUrl(origin || appBaseUrl());
   return `${base}${liveVotePath(publicId)}`;
 }
 
 export function liveProjectorUrl(publicId: string, origin?: string): string {
-  const base = (origin || appBaseUrl()).replace(/\/$/, "");
+  const base = normalizeAppBaseUrl(origin || appBaseUrl());
   return `${base}${liveProjectorPath(publicId)}`;
 }
 
