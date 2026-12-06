@@ -971,6 +971,11 @@ async function main() {
     assert(tv.partySize === 5, "Ticket view shows party size");
     assert(tv.ticketNumber === sample.ticketNumber, "Ticket view shows ticketNumber");
     assert(!("attendees" in tv), "Single ticket view has no group list");
+    assert(!("votingCredential" in tv), "Ticket view does not expose voting code");
+    assert(
+      typeof tv.link === "string" && !String(tv.link).includes("~"),
+      "Ticket link does not embed voting code",
+    );
     pass("Primary ticket page stays single-attendee with group hint");
   }
 

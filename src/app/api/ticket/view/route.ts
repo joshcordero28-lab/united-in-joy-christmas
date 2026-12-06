@@ -37,7 +37,6 @@ export async function POST(request: Request) {
         status: true,
         ticketNumber: true,
         ticketToken: true,
-        votingCredentialPlain: true,
         checkedInAt: true,
         registrationPartyId: true,
         registrationParty: {
@@ -58,9 +57,8 @@ export async function POST(request: Request) {
 
     const event = await getEventConfig();
     const baseUrl = process.env.APP_BASE_URL || "http://127.0.0.1:3000";
-    const voteCode =
-      attendee.status === "ISSUED" ? attendee.votingCredentialPlain : null;
-    const link = ticketUrl(baseUrl, token, voteCode);
+    // Entry QR / ticket link carries the bearer token only — never the voting code.
+    const link = ticketUrl(baseUrl, token);
     const qr =
       attendee.status === "ISSUED" ? await qrDataUrl(link) : null;
     const staffRef = fingerprintToken(token).toUpperCase().slice(0, 8);
@@ -77,8 +75,6 @@ export async function POST(request: Request) {
       qr,
       link,
       staffRef,
-      /// Present when this ticket's QR embeds Audience Choice autofill.
-      votingCredential: voteCode,
     });
   } catch (err) {
     console.error("ticket view failed", err);

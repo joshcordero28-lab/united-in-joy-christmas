@@ -7,7 +7,7 @@ import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { CcfMark } from "@/components/CcfMark";
 import { ManageMyTicketsLink } from "@/components/ManageMyTicketsLink";
 import { isBookingRefInput, isTicketNumberInput } from "@/lib/booking-ref";
-import { extractTicketToken } from "@/lib/tickets";
+import { extractTicketToken, parseTicketPayload } from "@/lib/tickets";
 import Link from "next/link";
 import { SaveQrButton } from "@/components/SaveQrButton";
 
@@ -23,7 +23,6 @@ type TicketView = {
   qr: string | null;
   link: string;
   staffRef: string;
-  votingCredential?: string | null;
 };
 
 function readRawFromLocation(): string {
@@ -79,15 +78,17 @@ export function TicketClient() {
       const viewData = data as TicketView;
       try {
         localStorage.setItem("uilc_ticket_token", cleaned);
-        if (viewData.votingCredential) {
-          localStorage.setItem("uilc_voting_credential", viewData.votingCredential);
+        // Legacy ticket hashes may still carry a voting code; new links do not.
+        const legacyVote = parseTicketPayload(trimmed).votingCredential;
+        if (legacyVote) {
+          localStorage.setItem("uilc_voting_credential", legacyVote);
         }
       } catch {
         // ignore
       }
       setToken(cleaned);
       setView(viewData);
-      // Prefer server link (may embed voting code for QR autofill).
+      // Prefer server link (token-only entry QR — never embeds voting code).
       if (typeof window !== "undefined" && viewData.link) {
         try {
           const u = new URL(viewData.link);

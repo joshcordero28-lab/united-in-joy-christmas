@@ -452,11 +452,7 @@ export default function RegisterPage() {
               {result.attendees?.[0]?.ticketToken && (
                 <Link
                   className="btn btn-primary w-full"
-                  href={
-                    result.attendees[0].votingCredential
-                      ? `/ticket#${encodeURIComponent(result.attendees[0].ticketToken!)}~${encodeURIComponent(result.attendees[0].votingCredential!)}`
-                      : `/ticket#${encodeURIComponent(result.attendees[0].ticketToken!)}`
-                  }
+                  href={`/ticket#${encodeURIComponent(result.attendees[0].ticketToken!)}`}
                 >
                   View QR Code
                 </Link>
@@ -509,11 +505,7 @@ export default function RegisterPage() {
                       <p className="font-semibold">{a.fullName}</p>
                       <Link
                         className="btn btn-primary mt-3 !min-h-10 w-full !text-sm"
-                        href={
-                          a.votingCredential
-                            ? `/ticket#${encodeURIComponent(a.ticketToken!)}~${encodeURIComponent(a.votingCredential)}`
-                            : `/ticket#${encodeURIComponent(a.ticketToken!)}`
-                        }
+                        href={`/ticket#${encodeURIComponent(a.ticketToken!)}`}
                       >
                         View QR Code
                       </Link>

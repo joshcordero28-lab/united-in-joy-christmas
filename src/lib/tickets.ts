@@ -11,20 +11,19 @@ export type TicketPayload = {
 /**
  * Ticket links put the bearer token in the URL hash so it is not sent to the
  * server in the request path (avoids access-log / referrer leakage).
- * When `votingCredential` is provided, it is embedded so Audience Choice can
- * autofill after a QR scan: `#<token>~<votingCredential>`.
+ *
+ * Voting codes are a second factor and must NOT be embedded in entry QR / ticket
+ * links. The optional third argument is ignored (kept for call-site compat);
+ * legacy `#token~vote` payloads are still accepted by parseTicketPayload.
  */
 export function ticketUrl(
   baseUrl: string,
   token: string,
-  votingCredential?: string | null,
+  _votingCredential?: string | null,
 ): string {
+  void _votingCredential;
   const base = baseUrl.replace(/\/$/, "");
-  const vote = (votingCredential || "").trim();
-  const hash = vote
-    ? `${encodeURIComponent(token)}${TICKET_VOTE_SEP}${encodeURIComponent(vote)}`
-    : encodeURIComponent(token);
-  return `${base}/ticket#${hash}`;
+  return `${base}/ticket#${encodeURIComponent(token)}`;
 }
 
 /** Private registration-management link (hash credential — not a ticket QR). */
