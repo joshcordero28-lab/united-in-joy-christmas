@@ -290,7 +290,9 @@ async function lookupByTicketNumberAndVote(ticketNumberOrRaw: string, voteCode: 
 
   const { votingCredentialHash: _hash, ...attendee } = row;
   void _hash;
-  return NextResponse.json(await singleTicketPayload(attendee));
+  return NextResponse.json(
+    await singleTicketPayload(attendee, { includeVotingCredential: true }),
+  );
 }
 
 async function partyDashboardForManagerToken(managerToken: string) {
@@ -313,18 +315,20 @@ async function partyDashboardForId(partyId: string) {
   };
 }
 
-async function singleTicketPayload(attendee: AttendeeTicketRow) {
+async function singleTicketPayload(
+  attendee: AttendeeTicketRow,
+  options?: { includeVotingCredential?: boolean },
+) {
   const event = await getEventConfig();
   const baseUrl = process.env.APP_BASE_URL || "http://127.0.0.1:3000";
   const voteCode = attendee.status === "ISSUED" ? attendee.votingCredentialPlain : null;
   const link =
-    attendee.status === "ISSUED"
-      ? ticketUrl(baseUrl, attendee.ticketToken, voteCode)
-      : null;
+    attendee.status === "ISSUED" ? ticketUrl(baseUrl, attendee.ticketToken) : null;
   const qr = link ? await qrDataUrl(link) : null;
   const staffRef = fingerprintToken(attendee.ticketToken).toUpperCase().slice(0, 8);
 
   // Intentionally omit other attendees / manager contact / party tokens.
+  // Voting code is only returned when the caller already proved it (ticket # + vote).
   return {
     mode: "ticket" as const,
     fullName: attendee.fullName,
@@ -337,6 +341,6 @@ async function singleTicketPayload(attendee: AttendeeTicketRow) {
     qr,
     link,
     staffRef,
-    votingCredential: voteCode,
+    ...(options?.includeVotingCredential ? { votingCredential: voteCode } : {}),
   };
 }

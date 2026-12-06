@@ -60,11 +60,11 @@ function managerHashFromLink(manageLink: string): string {
   }
 }
 
-function ticketPageHref(link: string | null, votingCredential?: string | null, ticketToken?: string | null) {
+function ticketPageHref(link: string | null, _votingCredential?: string | null, ticketToken?: string | null) {
+  void _votingCredential;
+  // Entry ticket links are bearer-token only — never embed the voting code.
   if (ticketToken) {
-    return votingCredential
-      ? `/ticket#${encodeURIComponent(ticketToken)}~${encodeURIComponent(votingCredential)}`
-      : `/ticket#${encodeURIComponent(ticketToken)}`;
+    return `/ticket#${encodeURIComponent(ticketToken)}`;
   }
   if (!link) return "/ticket";
   try {

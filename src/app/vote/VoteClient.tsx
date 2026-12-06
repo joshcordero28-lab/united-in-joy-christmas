@@ -77,30 +77,15 @@ export function VoteClient({
     setTicketToken(extracted);
     setGuestCode(extracted);
 
-    let voteCode = payload.votingCredential;
-    if (!voteCode && extracted.length >= 16) {
-      try {
-        const res = await fetch("/api/ticket/view", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ticket: extracted }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (typeof data.votingCredential === "string" && data.votingCredential) {
-            voteCode = data.votingCredential;
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
+    // Legacy QRs may still embed a voting code in the hash; new QRs are token-only.
+    const voteCode = payload.votingCredential;
     if (voteCode) {
       setVotingCredential(voteCode);
       setMessage("Ticket and voting code captured from your QR. Tap Continue.");
     } else {
-      setMessage("Ticket QR captured. Tap Continue to vote with this Private Guest Code.");
+      setMessage(
+        "Ticket QR captured. Enter your voting code below, then tap Continue.",
+      );
     }
     setError(null);
     setGroupHint(false);

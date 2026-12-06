@@ -42,8 +42,9 @@ SELECT
   a."phone",
   a."email",
   a."notes",
-  -- Opaque manager token distinct from ticket (never equal to ticketToken)
-  'mgr_' || a."id" || '_' || left(a."ticketToken", 48),
+  -- Opaque random manager token — must NOT be derived from ticketToken or other
+  -- bearer credentials (otherwise a ticket QR would also unlock party management).
+  'pgc_' || replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
   a."registeredAt",
   CURRENT_TIMESTAMP
 FROM "Attendee" a

@@ -188,7 +188,7 @@ export async function POST(request: Request) {
 
     const link =
       ticketToken && (action === "resend" || action === "replace_qr" || action === "approve")
-        ? ticketUrl(baseUrl, ticketToken, votingCredential)
+        ? ticketUrl(baseUrl, ticketToken)
         : null;
     const qr = link ? await qrDataUrl(link) : null;
 

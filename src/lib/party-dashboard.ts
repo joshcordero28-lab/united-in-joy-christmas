@@ -86,7 +86,8 @@ export async function buildPartyDashboard(
   for (const a of active) {
     const voteCode = a.status === "ISSUED" ? a.votingCredentialPlain : null;
     const token = a.status === "ISSUED" ? a.ticketToken : null;
-    const link = token ? ticketUrl(baseUrl, token, voteCode) : null;
+    // Ticket QR is bearer-token only; voting code stays a separate second factor.
+    const link = token ? ticketUrl(baseUrl, token) : null;
     const qr = includeQr && link ? await qrDataUrl(link) : null;
     attendees.push({
       id: a.id,

@@ -478,11 +478,7 @@ export function ManageClient() {
                       {a.link && a.ticketToken && (
                         <Link
                           className="btn btn-primary !min-h-10 !px-4 !text-sm"
-                          href={
-                            a.votingCredential
-                              ? `/ticket#${encodeURIComponent(a.ticketToken)}~${encodeURIComponent(a.votingCredential)}`
-                              : `/ticket#${encodeURIComponent(a.ticketToken)}`
-                          }
+                          href={`/ticket#${encodeURIComponent(a.ticketToken)}`}
                         >
                           View QR Code
                         </Link>
