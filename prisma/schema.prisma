@@ -362,18 +362,24 @@ model LivePollChoice {
   @@index([pollId, sortOrder])
 }
 
-/// One Live Voting ballot per eligible attendee per poll (atomic uniqueness).
+/// One Live Voting ballot per device (and per verified attendee when known).
+/// Anonymous guests: deviceTokenHash uniqueness. Verified voter session: voterId uniqueness
+/// (blocks a second phone when the same ticket session is present).
 model LivePollVote {
-  id        String   @id @default(cuid())
-  pollId    String
-  choiceId  String
-  voterId   String
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  pollId          String
+  choiceId        String
+  /// Set when the browser already has a verified Audience Choice voter session.
+  voterId         String?
+  /// SHA-256 of the httpOnly signed device token for this poll (always set).
+  deviceTokenHash String
+  createdAt       DateTime @default(now())
 
   poll   LivePoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
   choice LivePollChoice @relation(fields: [choiceId], references: [id], onDelete: Restrict)
-  voter  Attendee       @relation(fields: [voterId], references: [id], onDelete: Cascade)
+  voter  Attendee?      @relation(fields: [voterId], references: [id], onDelete: Cascade)
 
+  @@unique([pollId, deviceTokenHash])
   @@unique([pollId, voterId])
   @@index([pollId])
   @@index([choiceId])

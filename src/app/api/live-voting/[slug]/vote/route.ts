@@ -7,6 +7,7 @@ import { getEventConfig } from "@/lib/event";
 import { writeAudit } from "@/lib/audit";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { attendeeIsEligible } from "@/lib/vote-entitlements";
+import { ensureLiveDeviceToken } from "@/lib/live-device-session";
 import {
   deriveLivePollPhase,
   ensureLivePollClosedIfExpiredByPublicId,
@@ -18,6 +19,14 @@ const schema = z.object({
   choiceId: z.string().min(1),
 });
 
+/**
+ * Cast a live poll vote.
+ * - No Private Guest Code required (venue QR is the gate).
+ * - Always binds to an httpOnly device token for this poll (one vote per browser/device).
+ * - If a verified voter session already exists, also bind voterId so that identity
+ *   cannot vote again from another phone while the session is present.
+ * - IP rate limit is generous for a shared venue Wi‑Fi (~120 guests).
+ */
 export async function POST(request: Request, { params }: Params) {
   try {
     const { slug } = await params;
@@ -35,17 +44,10 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
 
-    const session = await getVoterSession();
-    if (!session.isLoggedIn || !session.attendeeId) {
-      return NextResponse.json({ error: "Voting login required." }, { status: 401 });
-    }
-
+    // Generous shared-network limit: 120 guests + retries/bursts on one Wi‑Fi.
+    // Not a one-vote-per-IP rule.
     const ip = clientIp(request);
-    const limited = await rateLimit(
-      `live-vote:${session.attendeeId}:${ip}`,
-      20,
-      60_000,
-    );
+    const limited = await rateLimit(`live-vote-ip:${ip}`, 300, 60_000);
     if (!limited.ok) {
       return NextResponse.json({ error: "Too many attempts." }, { status: 429 });
     }
@@ -56,11 +58,32 @@ export async function POST(request: Request, { params }: Params) {
       return NextResponse.json({ error: "Invalid vote." }, { status: 400 });
     }
 
-    const event = await getEventConfig();
+    const { tokenHash } = await ensureLiveDeviceToken(poll.publicId);
+
+    const session = await getVoterSession();
+    let verifiedVoterId: string | null = null;
+    let verifiedName: string | null = null;
+    if (session.isLoggedIn && session.attendeeId) {
+      const event = await getEventConfig();
+      const attendee = await prisma.attendee.findUnique({
+        where: { id: session.attendeeId },
+        select: {
+          id: true,
+          fullName: true,
+          status: true,
+          checkedInAt: true,
+        },
+      });
+      // Only use a verified session when the attendee is still eligible —
+      // otherwise fall back to anonymous device voting (do not block the ballot).
+      if (attendee && attendeeIsEligible(attendee, event.votingEnabledAfterCheckIn)) {
+        verifiedVoterId = attendee.id;
+        verifiedName = attendee.fullName;
+      }
+    }
 
     try {
       const result = await prisma.$transaction(async (tx) => {
-        // Re-read poll inside the transaction for timer / early-close races.
         const fresh = await tx.livePoll.findUnique({
           where: { id: poll.id },
           include: {
@@ -90,31 +113,41 @@ export async function POST(request: Request, { params }: Params) {
           return { status: 403 as const, error: "Voting closed." };
         }
 
-        const voter = await tx.attendee.findUnique({
-          where: { id: session.attendeeId },
-        });
-        if (
-          !voter ||
-          !attendeeIsEligible(voter, event.votingEnabledAfterCheckIn)
-        ) {
-          return {
-            status: 403 as const,
-            error: event.votingEnabledAfterCheckIn
-              ? "Check in at the entrance first."
-              : "Voter ticket invalid.",
-          };
-        }
-
         const choice = fresh.choices.find((c) => c.id === parsed.data.choiceId);
         if (!choice) {
           return { status: 400 as const, error: "Invalid choice." };
+        }
+
+        // Pre-check for clearer 409s (unique constraints still enforce atomically).
+        const existingDevice = await tx.livePollVote.findUnique({
+          where: {
+            pollId_deviceTokenHash: {
+              pollId: fresh.id,
+              deviceTokenHash: tokenHash,
+            },
+          },
+          select: { id: true },
+        });
+        if (existingDevice) {
+          return { status: 409 as const, error: "You already voted in this poll." };
+        }
+
+        if (verifiedVoterId) {
+          const existingVoter = await tx.livePollVote.findFirst({
+            where: { pollId: fresh.id, voterId: verifiedVoterId },
+            select: { id: true },
+          });
+          if (existingVoter) {
+            return { status: 409 as const, error: "You already voted in this poll." };
+          }
         }
 
         const vote = await tx.livePollVote.create({
           data: {
             pollId: fresh.id,
             choiceId: choice.id,
-            voterId: voter.id,
+            voterId: verifiedVoterId,
+            deviceTokenHash: tokenHash,
           },
         });
 
@@ -123,7 +156,7 @@ export async function POST(request: Request, { params }: Params) {
           voteId: vote.id,
           choiceId: choice.id,
           choiceLabel: choice.label,
-          voterName: voter.fullName,
+          actorLabel: verifiedName || "live-device",
         };
       });
 
@@ -132,11 +165,11 @@ export async function POST(request: Request, { params }: Params) {
       }
 
       await writeAudit({
-        actorLabel: result.voterName,
+        actorLabel: result.actorLabel,
         action: "live_poll.vote",
         entityType: "LivePollVote",
         entityId: result.voteId,
-        detail: `poll=${poll.publicId}; choice=${result.choiceLabel}`,
+        detail: `poll=${poll.publicId}; choice=${result.choiceLabel}; verified=${Boolean(verifiedVoterId)}`,
       });
 
       return NextResponse.json({

@@ -24,10 +24,11 @@ type Snapshot = {
   } | null;
 };
 
-type AuthState = {
-  authenticated: boolean;
-  fullName?: string;
-  myVote?: { choiceId: string; createdAt: string } | null;
+type MeState = {
+  ready: boolean;
+  verified: boolean;
+  fullName: string | null;
+  myVote: { choiceId: string; createdAt: string } | null;
 };
 
 const POLL_OPEN_MS = 1500;
@@ -35,8 +36,12 @@ const POLL_IDLE_MS = 3000;
 
 export function LiveVoteClient({ slug }: { slug: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [auth, setAuth] = useState<AuthState>({ authenticated: false });
-  const [guestCode, setGuestCode] = useState("");
+  const [me, setMe] = useState<MeState>({
+    ready: false,
+    verified: false,
+    fullName: null,
+    myVote: null,
+  });
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -57,20 +62,16 @@ export function LiveVoteClient({ slug }: { slug: string }) {
     setNotFound(false);
   }, [slug]);
 
-  const refreshAuth = useCallback(async () => {
+  const refreshMe = useCallback(async () => {
     const res = await fetch(`/api/live-voting/${encodeURIComponent(slug)}/auth`, {
       cache: "no-store",
     });
-    if (!res.ok) {
-      setAuth({ authenticated: false });
-      return;
-    }
-    const data = (await res.json()) as AuthState & {
-      myVote?: { choiceId: string; createdAt: string } | null;
-    };
-    setAuth({
-      authenticated: Boolean(data.authenticated),
-      fullName: data.fullName,
+    if (!res.ok) return;
+    const data = (await res.json()) as MeState;
+    setMe({
+      ready: Boolean(data.ready),
+      verified: Boolean(data.verified),
+      fullName: data.fullName ?? null,
       myVote: data.myVote ?? null,
     });
     if (data.myVote?.choiceId) {
@@ -80,18 +81,15 @@ export function LiveVoteClient({ slug }: { slug: string }) {
   }, [slug]);
 
   useEffect(() => {
-    const stored = localStorage.getItem("uilc_ticket_token") || "";
-    if (stored) setGuestCode(stored);
     void refreshSnapshot();
-    void refreshAuth();
-  }, [refreshSnapshot, refreshAuth]);
+    void refreshMe();
+  }, [refreshSnapshot, refreshMe]);
 
   useEffect(() => {
     if (!snapshot || notFound) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const interval =
-      snapshot.phase === "open" ? POLL_OPEN_MS : POLL_IDLE_MS;
+    const interval = snapshot.phase === "open" ? POLL_OPEN_MS : POLL_IDLE_MS;
 
     function schedule() {
       timer = setTimeout(async () => {
@@ -109,39 +107,9 @@ export function LiveVoteClient({ slug }: { slug: string }) {
     };
   }, [snapshot?.phase, snapshot?.serverNow, notFound, refreshSnapshot]);
 
-  async function onLogin(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setMessage(null);
-    const res = await fetch(`/api/live-voting/${encodeURIComponent(slug)}/auth`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ guestCode: guestCode.trim() }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(typeof data.error === "string" ? data.error : "Login failed.");
-      return;
-    }
-    if (guestCode.trim().length >= 16) {
-      localStorage.setItem("uilc_ticket_token", guestCode.trim());
-    }
-    setAuth({
-      authenticated: true,
-      fullName: data.fullName,
-      myVote: data.myVote ?? null,
-    });
-    if (data.myVote?.choiceId) {
-      setSelected(data.myVote.choiceId);
-      setMessage("Your vote has been counted.");
-    } else {
-      setMessage(`Signed in as ${data.fullName}.`);
-    }
-  }
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!selected || !auth.authenticated) return;
+    if (!selected) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -155,13 +123,13 @@ export function LiveVoteClient({ slug }: { slug: string }) {
         setError(typeof data.error === "string" ? data.error : "Vote failed.");
         if (res.status === 409) {
           setMessage("Your vote has been counted.");
-          await refreshAuth();
+          await refreshMe();
         }
         await refreshSnapshot();
         return;
       }
       setMessage("Your vote has been counted.");
-      setAuth((prev) => ({
+      setMe((prev) => ({
         ...prev,
         myVote: { choiceId: selected, createdAt: new Date().toISOString() },
       }));
@@ -187,7 +155,7 @@ export function LiveVoteClient({ slug }: { slug: string }) {
   }
 
   const phase = snapshot?.phase || "waiting";
-  const alreadyVoted = Boolean(auth.myVote);
+  const alreadyVoted = Boolean(me.myVote);
   const votingLocked = phase !== "open" || alreadyVoted;
 
   return (
@@ -225,60 +193,43 @@ export function LiveVoteClient({ slug }: { slug: string }) {
               />
             </div>
 
-            {!auth.authenticated ? (
-              <form className="mt-5 space-y-3" onSubmit={onLogin}>
-                <label className="block text-sm font-extrabold text-[var(--ink)]">
-                  Private Guest Code
-                  <input
-                    className="mt-1 w-full rounded-xl border border-[var(--red)]/15 bg-white px-3 py-3"
-                    value={guestCode}
-                    onChange={(e) => setGuestCode(e.target.value)}
-                    placeholder="Enter your private guest code"
-                    autoComplete="off"
-                    required
-                  />
-                </label>
-                <button type="submit" className="btn btn-primary w-full">
-                  Continue
-                </button>
-              </form>
-            ) : (
-              <form className="mt-5 space-y-4" onSubmit={onSubmit}>
+            <form className="mt-5 space-y-4" onSubmit={onSubmit}>
+              {me.verified && me.fullName && (
                 <p className="text-sm text-[var(--ink-soft)]">
-                  Voting as <strong>{auth.fullName}</strong>
+                  Signed in as <strong>{me.fullName}</strong>
                 </p>
-                <fieldset disabled={votingLocked} className="space-y-2">
-                  <legend className="sr-only">Choices</legend>
-                  {snapshot.choices.map((c) => (
-                    <label
-                      key={c.id}
-                      className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 ${
-                        selected === c.id
-                          ? "border-[var(--gold)] bg-[var(--cream-deep)]"
-                          : "border-[var(--red)]/10 bg-white"
-                      } ${votingLocked ? "opacity-70" : ""}`}
-                    >
-                      <input
-                        type="radio"
-                        name="choice"
-                        value={c.id}
-                        checked={selected === c.id}
-                        onChange={() => setSelected(c.id)}
-                        disabled={votingLocked}
-                      />
-                      <span className="font-extrabold text-[var(--ink)]">{c.label}</span>
-                    </label>
-                  ))}
-                </fieldset>
-                <button
-                  type="submit"
-                  className="btn btn-primary w-full"
-                  disabled={votingLocked || !selected || submitting}
-                >
-                  {alreadyVoted ? "Vote submitted" : submitting ? "Submitting…" : "Submit Vote"}
-                </button>
-              </form>
-            )}
+              )}
+              <fieldset disabled={votingLocked} className="space-y-2">
+                <legend className="sr-only">Choices</legend>
+                {snapshot.choices.map((c) => (
+                  <label
+                    key={c.id}
+                    className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 ${
+                      selected === c.id
+                        ? "border-[var(--gold)] bg-[var(--cream-deep)]"
+                        : "border-[var(--red)]/10 bg-white"
+                    } ${votingLocked ? "opacity-70" : ""}`}
+                  >
+                    <input
+                      type="radio"
+                      name="choice"
+                      value={c.id}
+                      checked={selected === c.id}
+                      onChange={() => setSelected(c.id)}
+                      disabled={votingLocked}
+                    />
+                    <span className="font-extrabold text-[var(--ink)]">{c.label}</span>
+                  </label>
+                ))}
+              </fieldset>
+              <button
+                type="submit"
+                className="btn btn-primary w-full"
+                disabled={votingLocked || !selected || submitting}
+              >
+                {alreadyVoted ? "Vote submitted" : submitting ? "Submitting…" : "Submit Vote"}
+              </button>
+            </form>
           </div>
         )}
 

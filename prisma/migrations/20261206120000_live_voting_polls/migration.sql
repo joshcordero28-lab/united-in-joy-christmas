@@ -1,4 +1,9 @@
 -- Live Voting (timed polls). Additive only — no changes to existing tables.
+-- Eligibility: QR/link is enough at the venue. One vote per browser/device via
+-- httpOnly signed device token (deviceTokenHash). If a verified voter session
+-- already exists, voterId is also recorded so that identity cannot vote twice
+-- across devices. Limitation: a guest on a different phone with no verified
+-- session can cast another ballot.
 
 CREATE TYPE "LivePollStatus" AS ENUM ('DRAFT', 'OPEN', 'CLOSED');
 
@@ -37,12 +42,14 @@ CREATE TABLE "LivePollVote" (
     "id" TEXT NOT NULL,
     "pollId" TEXT NOT NULL,
     "choiceId" TEXT NOT NULL,
-    "voterId" TEXT NOT NULL,
+    "voterId" TEXT,
+    "deviceTokenHash" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "LivePollVote_pkey" PRIMARY KEY ("id")
 );
 
+CREATE UNIQUE INDEX "LivePollVote_pollId_deviceTokenHash_key" ON "LivePollVote"("pollId", "deviceTokenHash");
 CREATE UNIQUE INDEX "LivePollVote_pollId_voterId_key" ON "LivePollVote"("pollId", "voterId");
 CREATE INDEX "LivePollVote_pollId_idx" ON "LivePollVote"("pollId");
 CREATE INDEX "LivePollVote_choiceId_idx" ON "LivePollVote"("choiceId");
