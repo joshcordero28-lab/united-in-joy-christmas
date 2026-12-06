@@ -1,0 +1,104 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/db";
+import { getStaffSession, requireStaff } from "@/lib/session";
+import { writeAudit } from "@/lib/audit";
+import {
+  buildOrganizerPollView,
+  ensureLivePollClosedIfExpired,
+  generateLivePollPublicId,
+} from "@/lib/live-voting";
+
+const createSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  durationSeconds: z.number().int().min(5).max(60 * 60).optional(),
+  choices: z
+    .array(z.string().trim().min(1).max(80))
+    .min(0)
+    .max(24)
+    .optional(),
+});
+
+function organizerOnly() {
+  return NextResponse.json({ error: "Organizer only." }, { status: 403 });
+}
+
+export async function GET() {
+  try {
+    const session = await getStaffSession();
+    try {
+      requireStaff(session, ["ORGANIZER"]);
+    } catch {
+      return organizerOnly();
+    }
+
+    const polls = await prisma.livePoll.findMany({
+      orderBy: [{ createdAt: "desc" }],
+      include: {
+        choices: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+      },
+    });
+
+    const views = [];
+    for (const poll of polls) {
+      const ensured = (await ensureLivePollClosedIfExpired(poll.id)) || poll;
+      views.push(await buildOrganizerPollView(ensured));
+    }
+
+    return NextResponse.json({ polls: views });
+  } catch (err) {
+    console.error("live-voting list failed", err);
+    return NextResponse.json({ error: "Failed." }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const session = await getStaffSession();
+    try {
+      requireStaff(session, ["ORGANIZER"]);
+    } catch {
+      return organizerOnly();
+    }
+
+    const body = await request.json();
+    const parsed = createSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid poll." }, { status: 400 });
+    }
+
+    const durationSeconds = parsed.data.durationSeconds ?? 60;
+    const labels = parsed.data.choices || [];
+
+    const poll = await prisma.livePoll.create({
+      data: {
+        publicId: generateLivePollPublicId(),
+        title: parsed.data.title,
+        durationSeconds,
+        choices: {
+          create: labels.map((label, index) => ({
+            label,
+            sortOrder: index,
+          })),
+        },
+      },
+      include: {
+        choices: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+      },
+    });
+
+    await writeAudit({
+      actorId: session.staffId,
+      actorLabel: session.username,
+      action: "live_poll.create",
+      entityType: "LivePoll",
+      entityId: poll.id,
+      detail: `title=${poll.title}; choices=${poll.choices.length}; duration=${poll.durationSeconds}s`,
+    });
+
+    return NextResponse.json({ poll: await buildOrganizerPollView(poll) });
+  } catch (err) {
+    console.error("live-voting create failed", err);
+    return NextResponse.json({ error: "Failed." }, { status: 500 });
+  }
+}

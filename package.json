@@ -17,7 +17,8 @@
     "test:private-code-voting": "tsx scripts/test-private-code-voting.ts",
     "test:permanent-delete-checkin": "tsx scripts/test-permanent-delete-checkin.ts",
     "test:final-integration": "tsx scripts/test-final-integration.ts",
-    "test:export-guest-codes": "tsx scripts/test-export-guest-codes.ts"
+    "test:export-guest-codes": "tsx scripts/test-export-guest-codes.ts",
+    "test:live-voting": "tsx scripts/test-live-voting.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
