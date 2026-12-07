@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { formatDuration, LiveCountdown } from "@/components/LiveCountdown";
+import { GuideHelpLink } from "@/components/guide/GuideHelpLink";
 import { SaveQrButton } from "@/components/SaveQrButton";
 
 type ChoiceView = {
@@ -343,8 +344,11 @@ export function LiveVotingOrganizerPanel({
   );
 
   return (
-    <section className="panel p-5">
-      <h2 className="brand-mark text-2xl text-[var(--red)]">Live Voting</h2>
+    <section id="guide-live-voting" className="panel scroll-mt-24 p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="brand-mark text-2xl text-[var(--red)]">Live Voting</h2>
+        <GuideHelpLink sectionId="org-live-voting" label="Live Voting help" />
+      </div>
       <p className="mt-1 text-sm text-[var(--ink-soft)]">
         Create timed polls for talent rounds, guest awards, or other activities. Guests scan a QR
         to vote; the projector page shows live tallies. Timers use the server clock.
