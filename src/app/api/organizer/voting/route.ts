@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { VotingState, VotingVisibility } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 import { getEventConfig } from "@/lib/event";
 import { writeAudit } from "@/lib/audit";
 import { activeVoteWhere, countActiveVotes } from "@/lib/attendee-removal";
@@ -21,9 +21,9 @@ const patchSchema = z.object({
 
 export async function GET() {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
     }
@@ -127,9 +127,9 @@ function detectTie(rows: { groupId: string; groupName: string; votes: number }[]
 
 export async function PATCH(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
     }

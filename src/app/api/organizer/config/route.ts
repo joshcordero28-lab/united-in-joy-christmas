@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 import { getEventConfig } from "@/lib/event";
 import { writeAudit } from "@/lib/audit";
 import { invalidateCapacityCache } from "@/lib/capacity";
@@ -19,9 +19,9 @@ const schema = z.object({
 
 export async function GET() {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER", "STAFF"]);
+      session = await requireValidStaffSession(["ORGANIZER", "STAFF"]);
     } catch {
       return NextResponse.json({ error: "Staff login required." }, { status: 401 });
     }
@@ -35,9 +35,9 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
     }

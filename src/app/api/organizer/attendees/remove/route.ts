@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 import {
   previewAttendeeRemoval,
   softRemoveAttendee,
@@ -16,13 +16,19 @@ const removeSchema = z.object({
   confirmVoidBallot: z.boolean().optional(),
 });
 
-/** GET?attendeeId= — confirmation preview (staff + organizer). */
+/** GET?attendeeId= — confirmation preview (organizer only). */
 export async function GET(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER", "STAFF"]);
-    } catch {
+      session = await requireValidStaffSession(["ORGANIZER"]);
+    } catch (err) {
+      if (err instanceof Error && err.message === "FORBIDDEN") {
+        return NextResponse.json(
+          { error: "Organizer only — staff cannot remove registrations." },
+          { status: 403 },
+        );
+      }
       return NextResponse.json({ error: "Staff login required." }, { status: 401 });
     }
 
@@ -47,13 +53,19 @@ export async function GET(request: Request) {
   }
 }
 
-/** Soft-remove attendee (staff + organizer). Organizer required if ballot exists. */
+/** Soft-remove attendee — organizer only (staff cannot delete registrations). */
 export async function POST(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER", "STAFF"]);
-    } catch {
+      session = await requireValidStaffSession(["ORGANIZER"]);
+    } catch (err) {
+      if (err instanceof Error && err.message === "FORBIDDEN") {
+        return NextResponse.json(
+          { error: "Organizer only — staff cannot remove registrations." },
+          { status: 403 },
+        );
+      }
       return NextResponse.json({ error: "Staff login required." }, { status: 401 });
     }
 

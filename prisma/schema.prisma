@@ -89,13 +89,38 @@ model EventConfig {
 }
 
 model StaffAccount {
-  id           String     @id @default(cuid())
-  username     String     @unique
+  id           String         @id @default(cuid())
+  username     String         @unique
   passwordHash String
   role         StaffRole
   displayName  String
-  createdAt    DateTime   @default(now())
+  /// When false, login is rejected and all sessions are revoked.
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
   auditLogs    AuditLog[]
+  sessions     StaffSession[]
+}
+
+/// Per-device staff login. Cookie holds session id + opaque token; row enables
+/// multi-device concurrency, last-seen tracking, and organizer revocation.
+model StaffSession {
+  id             String    @id @default(cuid())
+  staffAccountId String
+  /// SHA-256 of the opaque token stored in the iron-session cookie.
+  tokenHash      String    @unique
+  /// Station / device label from the client (e.g. "Door A · iPad").
+  deviceLabel    String?
+  userAgent      String?
+  lastSeenAt     DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  revokedAt      DateTime?
+  revokeReason   String?
+
+  staffAccount StaffAccount @relation(fields: [staffAccountId], references: [id], onDelete: Cascade)
+
+  @@index([staffAccountId])
+  @@index([lastSeenAt])
+  @@index([revokedAt])
 }
 
 /// One registration submission (primary contact / manager) covering one or more attendees.
@@ -278,18 +303,28 @@ model AudienceVote {
 }
 
 model CheckInEvent {
-  id          String   @id @default(cuid())
-  attendeeId  String
-  action      String
-  method      String?
-  staffUserId String?
-  note        String?
-  createdAt   DateTime @default(now())
+  id             String   @id @default(cuid())
+  attendeeId     String
+  action         String
+  method         String?
+  staffUserId    String?
+  note           String?
+  /// success | duplicate | invalid | reversed
+  result         String?
+  /// Station / device id reported by the scanner client.
+  stationId      String?
+  /// Guest name snapshot at transaction time (for audit export).
+  guestName      String?
+  /// Client idempotency key for a single scan attempt (retries replay).
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
 
   attendee Attendee @relation(fields: [attendeeId], references: [id], onDelete: Cascade)
 
   @@index([attendeeId])
   @@index([createdAt])
+  @@index([staffUserId])
+  @@index([result])
 }
 
 model AuditLog {

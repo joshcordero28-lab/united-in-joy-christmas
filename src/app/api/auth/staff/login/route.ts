@@ -5,17 +5,25 @@ import { verifyPassword } from "@/lib/crypto";
 import { getStaffSession, SessionConfigError } from "@/lib/session";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { writeAudit } from "@/lib/audit";
+import {
+  createStaffDeviceSession,
+  deviceLabelFromRequest,
+} from "@/lib/staff-session";
 
 const schema = z.object({
   username: z.string().trim().min(1).max(64),
   password: z.string().min(1).max(200),
+  /** Optional station / device label for this login (shown on organizer session list). */
+  stationId: z.string().trim().min(1).max(80).optional(),
+  deviceLabel: z.string().trim().min(1).max(80).optional(),
 });
 
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
     try {
-      const limited = await rateLimit(`staff-login:${ip}`, 10, 60_000);
+      // Venue Wi‑Fi often NATs many staff phones behind one public IP.
+      const limited = await rateLimit(`staff-login:${ip}`, 60, 60_000);
       if (!limited.ok) {
         return NextResponse.json(
           { error: "Too many login attempts." },
@@ -71,6 +79,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
     }
 
+    if (!account.isActive) {
+      try {
+        await writeAudit({
+          actorId: account.id,
+          actorLabel: account.username,
+          action: "staff.login_blocked_inactive",
+          entityType: "StaffAccount",
+          entityId: account.id,
+        });
+      } catch {
+        // ignore
+      }
+      return NextResponse.json(
+        { error: "This staff account is deactivated. Ask an organizer." },
+        { status: 403 },
+      );
+    }
+
     let session;
     try {
       session = await getStaffSession();
@@ -88,11 +114,25 @@ export async function POST(request: Request) {
       );
     }
 
+    const deviceLabel = deviceLabelFromRequest(
+      request,
+      parsed.data.stationId || parsed.data.deviceLabel,
+    );
+    const device = await createStaffDeviceSession({
+      staffAccountId: account.id,
+      deviceLabel,
+      userAgent: request.headers.get("user-agent"),
+    });
+
+    // New login never revokes other devices — each cookie is independent.
     session.staffId = account.id;
     session.username = account.username;
     session.role = account.role;
     session.displayName = account.displayName;
     session.isLoggedIn = true;
+    session.sessionId = device.sessionId;
+    session.sessionToken = device.token;
+    session.stationId = deviceLabel;
     await session.save();
 
     try {
@@ -100,8 +140,9 @@ export async function POST(request: Request) {
         actorId: account.id,
         actorLabel: account.username,
         action: "staff.login",
-        entityType: "StaffAccount",
-        entityId: account.id,
+        entityType: "StaffSession",
+        entityId: device.sessionId,
+        detail: `station=${deviceLabel}`,
       });
     } catch (auditErr) {
       console.error("staff login audit failed", auditErr);
@@ -111,6 +152,8 @@ export async function POST(request: Request) {
       ok: true,
       role: account.role,
       displayName: account.displayName,
+      sessionId: device.sessionId,
+      stationId: deviceLabel,
     });
   } catch (err) {
     console.error("staff login failed", err);

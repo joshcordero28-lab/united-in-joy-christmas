@@ -1,10 +1,51 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ClientSiteHeader } from "@/components/ClientSiteHeader";
 import { LiveVotingOrganizerPanel } from "@/components/LiveVotingOrganizerPanel";
 import { SiteFooter } from "@/components/SiteFooter";
+
+type LiveAttendance = {
+  registered: number;
+  checkedIn: number;
+  remaining: number;
+  capacity: number;
+  attendancePercent: number;
+  recent: {
+    id: string;
+    action: string;
+    result: string | null;
+    guestName: string | null;
+    staffLabel: string | null;
+    stationId: string | null;
+    createdAt: string;
+  }[];
+};
+
+type StaffAccountRow = {
+  id: string;
+  username: string;
+  displayName: string;
+  role: string;
+  isActive: boolean;
+  activeSessionCount: number;
+};
+
+type StaffSessionRow = {
+  id: string;
+  deviceLabel: string | null;
+  userAgent: string | null;
+  lastSeenAt: string;
+  createdAt: string;
+  account: {
+    id: string;
+    username: string;
+    displayName: string;
+    role: string;
+    isActive: boolean;
+  };
+};
 
 type Dashboard = {
   event: {
@@ -147,6 +188,13 @@ export default function OrganizerPage() {
       }[];
     }[]
   >([]);
+  const [live, setLive] = useState<LiveAttendance | null>(null);
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccountRow[]>([]);
+  const [staffSessions, setStaffSessions] = useState<StaffSessionRow[]>([]);
+  const [newStaffUser, setNewStaffUser] = useState("");
+  const [newStaffPass, setNewStaffPass] = useState("");
+  const [newStaffName, setNewStaffName] = useState("");
+  const [newStaffRole, setNewStaffRole] = useState<"STAFF" | "ORGANIZER">("STAFF");
 
   async function loadAll(includeRemoved = showRemoved) {
     const attendeesUrl = includeRemoved
@@ -178,9 +226,49 @@ export default function OrganizerPage() {
     }
   }
 
+  const refreshLive = useCallback(async () => {
+    try {
+      const res = await fetch("/api/attendance/live", { cache: "no-store" });
+      if (!res.ok) return;
+      setLive(await res.json());
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const loadStaffAdmin = useCallback(async () => {
+    try {
+      const [aRes, sRes] = await Promise.all([
+        fetch("/api/organizer/staff"),
+        fetch("/api/organizer/staff/sessions"),
+      ]);
+      if (aRes.ok) {
+        const data = await aRes.json();
+        setStaffAccounts(data.accounts || []);
+      }
+      if (sRes.ok) {
+        const data = await sRes.json();
+        setStaffSessions(data.sessions || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     loadAll().catch(() => setAuthed(false));
   }, []);
+
+  useEffect(() => {
+    if (!authed) return;
+    refreshLive();
+    loadStaffAdmin();
+    const id = window.setInterval(() => {
+      refreshLive();
+      loadStaffAdmin();
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [authed, refreshLive, loadStaffAdmin]);
 
   async function login(e: FormEvent) {
     e.preventDefault();
@@ -393,27 +481,126 @@ export default function OrganizerPage() {
     ) {
       return;
     }
+    const idempotencyKey =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `org-${Date.now()}-${a.id}`;
     const res = await fetch("/api/checkin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attendeeId: a.id, method: "manual" }),
+      body: JSON.stringify({
+        attendeeId: a.id,
+        method: "manual",
+        idempotencyKey,
+        stationId: "organizer-dashboard",
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
       const when = data.checkedInAt || data.attendee?.checkedInAt;
       const method = data.checkInMethod || data.attendee?.checkInMethod;
+      const by = data.checkedInByName ? ` by ${data.checkedInByName}` : "";
       setError(
         data.error === "Already Checked In" || res.status === 409
           ? `Already Checked In${method ? ` via ${method}` : ""}${
               when ? ` at ${new Date(when).toLocaleString()}` : ""
-            }.`
+            }${by}.`
           : data.error || "Manual check-in failed.",
       );
       await loadAll();
+      refreshLive();
       return;
     }
     setMessage(`Checked in: ${data.attendee.fullName} (manual).`);
     await loadAll();
+    refreshLive();
+  }
+
+  async function undoCheckIn(a: Attendee | PartyMember) {
+    setError(null);
+    setMessage(null);
+    const note =
+      prompt(`Reverse check-in for “${a.fullName}”? Enter a reason:`) || "";
+    if (note.trim().length < 3) {
+      setError("Undo cancelled — reason required.");
+      return;
+    }
+    const res = await fetch("/api/checkin/undo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attendeeId: a.id, note: note.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Undo failed.");
+      return;
+    }
+    setMessage(`Check-in reversed for ${data.attendee.fullName}.`);
+    await loadAll();
+    refreshLive();
+  }
+
+  async function createStaffAccount(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setMessage(null);
+    const res = await fetch("/api/organizer/staff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        username: newStaffUser,
+        password: newStaffPass,
+        displayName: newStaffName || newStaffUser,
+        role: newStaffRole,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Could not create staff account.");
+      return;
+    }
+    setMessage(`Created staff account ${data.account.username}.`);
+    setNewStaffUser("");
+    setNewStaffPass("");
+    setNewStaffName("");
+    setNewStaffRole("STAFF");
+    await loadStaffAdmin();
+  }
+
+  async function setStaffActive(id: string, isActive: boolean) {
+    setError(null);
+    const res = await fetch(`/api/organizer/staff/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Update failed.");
+      return;
+    }
+    setMessage(
+      isActive
+        ? `Activated ${data.account.username}.`
+        : `Deactivated ${data.account.username} (revoked ${data.revokedSessions || 0} sessions).`,
+    );
+    await loadStaffAdmin();
+  }
+
+  async function revokeSession(id: string) {
+    setError(null);
+    const res = await fetch(`/api/organizer/staff/sessions/${id}/revoke`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "organizer_dashboard" }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Revoke failed.");
+      return;
+    }
+    setMessage("Session revoked.");
+    await loadStaffAdmin();
   }
 
   async function permanentDeleteAttendee(a: Attendee) {
@@ -676,8 +863,10 @@ export default function OrganizerPage() {
 
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
-            ["Registered", dash?.counts.registered],
-            ["Checked in", dash?.counts.checkedIn],
+            ["Registered", live?.registered ?? dash?.counts.registered],
+            ["Checked in", live?.checkedIn ?? dash?.counts.checkedIn],
+            ["Remaining", live?.remaining],
+            ["Attendance %", live ? `${live.attendancePercent}%` : null],
             ["Groups pending", dash?.counts.groupsPending],
             ["Audience votes", dash?.counts.votes],
             ["Removed", dash?.counts.removed],
@@ -688,6 +877,128 @@ export default function OrganizerPage() {
               <p className="brand-mark text-3xl">{value ?? "—"}</p>
             </div>
           ))}
+        </section>
+
+        {live?.recent && live.recent.length > 0 && (
+          <section className="panel p-5">
+            <h2 className="brand-mark text-2xl text-[var(--red)]">Live check-in activity</h2>
+            <p className="mt-1 text-sm text-[var(--ink-soft)]">
+              Auto-refreshes every few seconds across all staff stations.
+            </p>
+            <ul className="mt-3 max-h-48 space-y-1 overflow-auto text-sm">
+              {live.recent.slice(0, 20).map((r) => (
+                <li key={r.id} className="flex justify-between gap-2 border-b border-[var(--red)]/5 py-1">
+                  <span>
+                    {r.guestName || "—"} · {r.result || r.action}
+                    {r.staffLabel ? ` · ${r.staffLabel}` : ""}
+                    {r.stationId ? ` · ${r.stationId}` : ""}
+                  </span>
+                  <span className="shrink-0 text-[var(--ink-soft)]">
+                    {new Date(r.createdAt).toLocaleTimeString()}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="panel space-y-4 p-5">
+          <h2 className="brand-mark text-2xl text-[var(--red)]">Staff accounts &amp; sessions</h2>
+          <p className="text-sm text-[var(--ink-soft)]">
+            Each phone/tablet keeps an independent session. New logins never log out other
+            devices. Deactivate an account or revoke a session to cut access immediately.
+          </p>
+          <form onSubmit={createStaffAccount} className="grid gap-2 md:grid-cols-5">
+            <input
+              className="field"
+              placeholder="Username"
+              value={newStaffUser}
+              onChange={(e) => setNewStaffUser(e.target.value)}
+              required
+            />
+            <input
+              className="field"
+              type="password"
+              placeholder="Password (8+)"
+              value={newStaffPass}
+              onChange={(e) => setNewStaffPass(e.target.value)}
+              required
+            />
+            <input
+              className="field"
+              placeholder="Display name"
+              value={newStaffName}
+              onChange={(e) => setNewStaffName(e.target.value)}
+            />
+            <select
+              className="field"
+              value={newStaffRole}
+              onChange={(e) => setNewStaffRole(e.target.value as "STAFF" | "ORGANIZER")}
+            >
+              <option value="STAFF">STAFF</option>
+              <option value="ORGANIZER">ORGANIZER</option>
+            </select>
+            <button className="btn btn-primary" type="submit">
+              Create account
+            </button>
+          </form>
+          <ul className="space-y-2 text-sm">
+            {staffAccounts.map((a) => (
+              <li
+                key={a.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--red)]/10 p-3"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {a.displayName}{" "}
+                    <span className="font-normal text-[var(--ink-soft)]">
+                      @{a.username} · {a.role}
+                      {!a.isActive ? " · inactive" : ""}
+                      {` · ${a.activeSessionCount} active session(s)`}
+                    </span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={a.isActive ? "btn btn-danger !min-h-10 !px-3 !text-sm" : "btn btn-secondary !min-h-10 !px-3 !text-sm"}
+                  onClick={() => void setStaffActive(a.id, !a.isActive)}
+                >
+                  {a.isActive ? "Deactivate" : "Activate"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div>
+            <h3 className="font-extrabold text-[var(--green)]">Active sessions</h3>
+            <ul className="mt-2 max-h-56 space-y-2 overflow-auto text-sm">
+              {staffSessions.length === 0 && (
+                <li className="text-[var(--ink-soft)]">No active sessions.</li>
+              )}
+              {staffSessions.map((s) => (
+                <li
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--red)]/10 p-3"
+                >
+                  <div>
+                    <p className="font-semibold">
+                      {s.account.displayName} (@{s.account.username})
+                    </p>
+                    <p className="text-xs text-[var(--ink-soft)]">
+                      {s.deviceLabel || "Unnamed station"} · last seen{" "}
+                      {new Date(s.lastSeenAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-danger !min-h-10 !px-3 !text-sm"
+                    onClick={() => void revokeSession(s.id)}
+                  >
+                    Revoke
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
         <section className="panel p-5">
@@ -746,6 +1057,9 @@ export default function OrganizerPage() {
               </a>
               <a className="btn btn-secondary" href="/api/organizer/export?type=audit">
                 Audit CSV
+              </a>
+              <a className="btn btn-secondary" href="/api/organizer/export?type=checkin-audit">
+                Check-in audit CSV
               </a>
               <a className="btn btn-secondary" href="/api/organizer/export?type=votes">
                 Votes CSV
@@ -840,6 +1154,15 @@ export default function OrganizerPage() {
                       onClick={() => manualCheckIn(a)}
                     >
                       Check In Manually
+                    </button>
+                  )}
+                  {a.status === "ISSUED" && a.checkedInAt && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary !min-h-10 !px-3 !text-sm"
+                      onClick={() => void undoCheckIn(a)}
+                    >
+                      Reverse check-in
                     </button>
                   )}
                   {a.status === "REMOVED" ? (
@@ -990,6 +1313,15 @@ export default function OrganizerPage() {
                               Check In Manually
                             </button>
                           )}
+                        {m.status === "ISSUED" && m.checkedInAt && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary !min-h-8 !px-2 !text-xs"
+                            onClick={() => void undoCheckIn(m)}
+                          >
+                            Reverse
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
