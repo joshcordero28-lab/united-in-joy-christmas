@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 import { softRestoreAttendee } from "@/lib/attendee-removal";
 
 const schema = z.object({
@@ -11,9 +11,9 @@ const schema = z.object({
 /** Organizer-only restore of a soft-removed attendee (same row, new QR). */
 export async function POST(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
     }

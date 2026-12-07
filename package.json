@@ -18,7 +18,8 @@
     "test:permanent-delete-checkin": "tsx scripts/test-permanent-delete-checkin.ts",
     "test:final-integration": "tsx scripts/test-final-integration.ts",
     "test:export-guest-codes": "tsx scripts/test-export-guest-codes.ts",
-    "test:live-voting": "tsx scripts/test-live-voting.ts"
+    "test:live-voting": "tsx scripts/test-live-voting.ts",
+    "test:multi-staff-checkin": "tsx scripts/test-multi-staff-checkin.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

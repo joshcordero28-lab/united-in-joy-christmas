@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 import { getEventConfig } from "@/lib/event";
 import { attendeeIsEligible } from "@/lib/vote-entitlements";
 import { ticketStaffRef } from "@/lib/attendee-removal";
@@ -23,9 +23,9 @@ function maskContact(value: string | null | undefined): string | null {
 
 export async function GET(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER", "STAFF"]);
+      session = await requireValidStaffSession(["ORGANIZER", "STAFF"]);
     } catch {
       return NextResponse.json({ error: "Staff login required." }, { status: 401 });
     }

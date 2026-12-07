@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { LivePollStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
 import {
   buildOrganizerPollView,
@@ -38,9 +38,9 @@ async function loadPoll(id: string) {
 
 export async function GET(_request: Request, { params }: Params) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return organizerOnly();
     }
@@ -60,9 +60,9 @@ export async function GET(_request: Request, { params }: Params) {
 
 export async function PATCH(request: Request, { params }: Params) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return organizerOnly();
     }
@@ -148,9 +148,9 @@ export async function PATCH(request: Request, { params }: Params) {
 
 export async function DELETE(_request: Request, { params }: Params) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return organizerOnly();
     }

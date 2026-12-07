@@ -8,6 +8,12 @@ export type StaffSessionData = {
   role?: StaffRole;
   displayName?: string;
   isLoggedIn?: boolean;
+  /** DB StaffSession.id — required for multi-device revoke. */
+  sessionId?: string;
+  /** Opaque token whose hash is stored on StaffSession.tokenHash. */
+  sessionToken?: string;
+  /** Station / device label chosen at login or updated later. */
+  stationId?: string;
 };
 
 export type VoterSessionData = {

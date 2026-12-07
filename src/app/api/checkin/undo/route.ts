@@ -1,20 +1,27 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { getStaffSession, requireStaff } from "@/lib/session";
 import { writeAudit } from "@/lib/audit";
+import { requireValidStaffSession } from "@/lib/staff-session";
 
 const schema = z.object({
   attendeeId: z.string().min(1),
   note: z.string().trim().max(300).optional(),
 });
 
+/** Organizer-only: reverse a check-in (staff cannot correct/reverse). */
 export async function POST(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER", "STAFF"]);
-    } catch {
+      session = await requireValidStaffSession(["ORGANIZER"]);
+    } catch (err) {
+      if (err instanceof Error && err.message === "FORBIDDEN") {
+        return NextResponse.json(
+          { error: "Organizer only — staff cannot reverse check-ins." },
+          { status: 403 },
+        );
+      }
       return NextResponse.json({ error: "Staff login required." }, { status: 401 });
     }
 
@@ -47,6 +54,9 @@ export async function POST(request: Request) {
           method: "manual",
           staffUserId: session.staffId,
           note: parsed.data.note || "Correction",
+          result: "reversed",
+          stationId: session.stationId,
+          guestName: current.fullName,
         },
       });
 

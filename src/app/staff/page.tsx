@@ -1,11 +1,16 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ClientSiteHeader } from "@/components/ClientSiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 
-type StaffInfo = { role: string; displayName: string } | null;
+type StaffInfo = {
+  role: string;
+  displayName: string;
+  sessionId?: string;
+  stationId?: string | null;
+} | null;
 
 type StaffAttendee = {
   id: string;
@@ -16,7 +21,6 @@ type StaffAttendee = {
   checkedInAt: string | null;
   checkInMethod?: string | null;
   managerName?: string;
-  voteGroupName?: string | null;
   partyMembers?: {
     id: string;
     fullName: string;
@@ -27,21 +31,103 @@ type StaffAttendee = {
   }[];
 };
 
+type FeedbackKind = "success" | "duplicate" | "invalid" | null;
+
+type LiveAttendance = {
+  registered: number;
+  checkedIn: number;
+  remaining: number;
+  capacity: number;
+  attendancePercent: number;
+  recent: {
+    id: string;
+    action: string;
+    result: string | null;
+    method: string | null;
+    guestName: string | null;
+    staffLabel: string | null;
+    stationId: string | null;
+    createdAt: string;
+  }[];
+};
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `scan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function playTone(kind: FeedbackKind, enabled: boolean) {
+  if (!enabled || !kind || typeof window === "undefined") return;
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (kind === "success") {
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.2);
+    } else if (kind === "duplicate") {
+      osc.frequency.value = 440;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.1, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    } else {
+      osc.frequency.value = 220;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    }
+    setTimeout(() => ctx.close().catch(() => undefined), 600);
+  } catch {
+    // audio optional
+  }
+}
+
 export default function StaffPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [stationId, setStationId] = useState("");
   const [staff, setStaff] = useState<StaffInfo>(null);
   const [token, setToken] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackKind>(null);
+  const [guestPanel, setGuestPanel] = useState<{
+    name: string;
+    details: string;
+    statusLine: string;
+  } | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [audioOn, setAudioOn] = useState(true);
+  const [busy, setBusy] = useState(false);
   const scannerRef = useRef<HTMLDivElement>(null);
-  const html5Ref = useRef<{ stop: () => Promise<void> } | null>(null);
-  const [lastCheckedId, setLastCheckedId] = useState<string | null>(null);
-  const [removeQ, setRemoveQ] = useState("");
-  const [removeHits, setRemoveHits] = useState<StaffAttendee[]>([]);
+  const html5Ref = useRef<{ stop: () => Promise<void>; pause?: () => void; resume?: () => void } | null>(null);
+  const lastScanRef = useRef<{ value: string; at: number }>({ value: "", at: 0 });
   const [checkInQ, setCheckInQ] = useState("");
   const [checkInHits, setCheckInHits] = useState<StaffAttendee[]>([]);
+  const [live, setLive] = useState<LiveAttendance | null>(null);
+  const audioOnRef = useRef(audioOn);
+  const stationRef = useRef(stationId);
+
+  useEffect(() => {
+    audioOnRef.current = audioOn;
+  }, [audioOn]);
+  useEffect(() => {
+    stationRef.current = stationId;
+  }, [stationId]);
 
   useEffect(() => {
     return () => {
@@ -49,32 +135,107 @@ export default function StaffPage() {
     };
   }, []);
 
+  useEffect(() => {
+    fetch("/api/auth/staff/me")
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.loggedIn) {
+          setStaff({
+            role: data.role,
+            displayName: data.displayName,
+            sessionId: data.sessionId,
+            stationId: data.stationId,
+          });
+          if (data.stationId) setStationId(data.stationId);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const refreshLive = useCallback(async () => {
+    try {
+      const res = await fetch("/api/attendance/live", { cache: "no-store" });
+      if (!res.ok) return;
+      setLive(await res.json());
+    } catch {
+      // ignore transient network errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!staff) return;
+    refreshLive();
+    const id = window.setInterval(refreshLive, 2500);
+    return () => window.clearInterval(id);
+  }, [staff, refreshLive]);
+
   async function login(e: FormEvent) {
     e.preventDefault();
     setError(null);
     const res = await fetch("/api/auth/staff/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({
+        username,
+        password,
+        stationId: stationId.trim() || undefined,
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
       setError(data.error || "Login failed.");
       return;
     }
-    setStaff({ role: data.role, displayName: data.displayName });
+    setStaff({
+      role: data.role,
+      displayName: data.displayName,
+      sessionId: data.sessionId,
+      stationId: data.stationId,
+    });
+    if (data.stationId) setStationId(data.stationId);
   }
 
   async function logout() {
     await fetch("/api/auth/staff/logout", { method: "POST" });
     setStaff(null);
+    setLive(null);
+    setGuestPanel(null);
+    setFeedback(null);
   }
+
+  async function saveStation() {
+    const value = stationId.trim();
+    if (!value) return;
+    const res = await fetch("/api/auth/staff/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stationId: value }),
+    });
+    if (res.ok) {
+      setMessage(`Station set to “${value}”.`);
+      setStaff((s) => (s ? { ...s, stationId: value } : s));
+    }
+  }
+
+  const applyFeedback = useCallback(
+    (kind: FeedbackKind, opts: { message?: string; error?: string; guest?: typeof guestPanel }) => {
+      setFeedback(kind);
+      setMessage(opts.message || null);
+      setError(opts.error || null);
+      if (opts.guest) setGuestPanel(opts.guest);
+      playTone(kind, audioOnRef.current);
+    },
+    [],
+  );
 
   async function checkIn(
     valueOrId: string,
     method: "qr" | "manual",
     byAttendeeId = false,
   ) {
+    if (busy) return;
+    setBusy(true);
     setError(null);
     setMessage(null);
 
@@ -91,29 +252,66 @@ export default function StaffPage() {
         : { token: extractTicketToken(raw) || raw, method };
     }
 
-    const res = await fetch("/api/checkin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      const when = data.checkedInAt || data.attendee?.checkedInAt;
-      const methodUsed = data.checkInMethod || data.attendee?.checkInMethod;
-      setError(
-        data.error === "Already Checked In" || res.status === 409
-          ? `Already Checked In${methodUsed ? ` via ${methodUsed}` : ""}${
-              when ? ` at ${new Date(when).toLocaleString()}` : ""
-            }.`
-          : data.error || "Check-in failed.",
-      );
-      if (data.attendee?.id) setLastCheckedId(data.attendee.id);
-      return;
+    const idempotencyKey = newIdempotencyKey();
+    const station = stationRef.current.trim();
+
+    try {
+      const res = await fetch("/api/checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...body,
+          idempotencyKey,
+          stationId: station || undefined,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        const when = data.checkedInAt || data.attendee?.checkedInAt;
+        const methodUsed = data.checkInMethod || data.attendee?.checkInMethod;
+        const by = data.checkedInByName;
+        const kind: FeedbackKind =
+          data.feedback === "duplicate" || res.status === 409 ? "duplicate" : "invalid";
+        const name = data.attendee?.fullName || "Guest";
+        const details = data.attendee?.ticketNumber
+          ? `Ticket ${data.attendee.ticketNumber}`
+          : "No ticket number";
+        const statusLine =
+          kind === "duplicate"
+            ? `Already checked in${methodUsed ? ` via ${methodUsed}` : ""}${
+                when ? ` at ${new Date(when).toLocaleString()}` : ""
+              }${by ? ` by ${by}` : ""}`
+            : data.error || "Invalid / unrecognized ticket";
+        applyFeedback(kind, {
+          error: statusLine,
+          guest: { name, details, statusLine },
+        });
+        return;
+      }
+
+      const tn = data.attendee.ticketNumber ? `Ticket ${data.attendee.ticketNumber}` : "";
+      applyFeedback("success", {
+        message: `Checked in: ${data.attendee.fullName}`,
+        guest: {
+          name: data.attendee.fullName,
+          details: tn,
+          statusLine: `Checked in · ${method}${
+            data.attendee.checkedInAt
+              ? ` · ${new Date(data.attendee.checkedInAt).toLocaleString()}`
+              : ""
+          }`,
+        },
+      });
+      setToken("");
+      refreshLive();
+    } catch {
+      applyFeedback("invalid", {
+        error: "Network error — tap Retry. Duplicate check-ins stay blocked.",
+      });
+    } finally {
+      setBusy(false);
     }
-    const tn = data.attendee.ticketNumber ? ` · ${data.attendee.ticketNumber}` : "";
-    setMessage(`Checked in: ${data.attendee.fullName}${tn} (${method})`);
-    setLastCheckedId(data.attendee.id);
-    setToken("");
   }
 
   async function searchForCheckIn() {
@@ -129,87 +327,6 @@ export default function StaffPage() {
     setCheckInHits((data.attendees || []).filter((a: StaffAttendee) => a.status === "ISSUED"));
   }
 
-  async function undo() {
-    if (!lastCheckedId) return;
-    const note = prompt("Reason for undoing check-in?") || "Correction";
-    const res = await fetch("/api/checkin/undo", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attendeeId: lastCheckedId, note }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Undo failed.");
-      return;
-    }
-    setMessage(`Check-in undone for ${data.attendee.fullName}`);
-  }
-
-  async function searchForRemove() {
-    setError(null);
-    const res = await fetch(
-      `/api/organizer/attendees?q=${encodeURIComponent(removeQ.trim())}`,
-    );
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Search failed.");
-      return;
-    }
-    setRemoveHits((data.attendees || []).filter((a: StaffAttendee) => a.status !== "REMOVED"));
-  }
-
-  async function removeAttendee(a: StaffAttendee) {
-    setError(null);
-    setMessage(null);
-    const previewRes = await fetch(
-      `/api/organizer/attendees/remove?attendeeId=${encodeURIComponent(a.id)}`,
-    );
-    const previewData = await previewRes.json();
-    if (!previewRes.ok) {
-      setError(previewData.error || "Could not load removal preview.");
-      return;
-    }
-    const preview = previewData.preview as {
-      fullName: string;
-      ticketRef: string | null;
-      hasActiveVote: boolean;
-      voteGroupName: string | null;
-      requiresOrganizer: boolean;
-    };
-    if (preview.hasActiveVote || preview.requiresOrganizer) {
-      setError(
-        `“${preview.fullName}” has already voted (${preview.voteGroupName || "ballot on file"}). Ask an organizer to remove and void the ballot.`,
-      );
-      return;
-    }
-    const reason = prompt(
-      `Remove attendee “${preview.fullName}”?\nTicket ref: ${preview.ticketRef || "n/a"}\n\nEnter a reason (required):`,
-    );
-    if (!reason || reason.trim().length < 3) {
-      setError("Removal cancelled — reason required.");
-      return;
-    }
-    if (
-      !confirm(
-        `Confirm soft-remove of ${preview.fullName} (ref ${preview.ticketRef || "n/a"})? Other party members stay registered.`,
-      )
-    ) {
-      return;
-    }
-    const res = await fetch("/api/organizer/attendees/remove", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attendeeId: a.id, reason: reason.trim() }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || "Removal failed.");
-      return;
-    }
-    setMessage(`Removed ${data.fullName}. Party registration preserved.`);
-    setRemoveHits((prev) => prev.filter((x) => x.id !== a.id));
-  }
-
   async function toggleScan() {
     if (scanning) {
       await html5Ref.current?.stop().catch(() => undefined);
@@ -223,16 +340,32 @@ export default function StaffPage() {
     html5Ref.current = scanner;
     await scanner.start(
       { facingMode: "environment" },
-      { fps: 8, qrbox: { width: 240, height: 240 } },
+      { fps: 10, qrbox: { width: 260, height: 260 } },
       async (decoded) => {
-        await scanner.stop().catch(() => undefined);
-        html5Ref.current = null;
-        setScanning(false);
+        const now = Date.now();
+        // Continuous scan: ignore same code for 2.5s; never stop camera on success.
+        if (
+          lastScanRef.current.value === decoded &&
+          now - lastScanRef.current.at < 2500
+        ) {
+          return;
+        }
+        if (busy) return;
+        lastScanRef.current = { value: decoded, at: now };
         await checkIn(decoded, "qr");
       },
       () => undefined,
     );
   }
+
+  const feedbackClass =
+    feedback === "success"
+      ? "border-emerald-500/50 bg-emerald-50 text-emerald-900"
+      : feedback === "duplicate"
+        ? "border-orange-400/60 bg-orange-50 text-orange-950"
+        : feedback === "invalid"
+          ? "border-red-500/50 bg-red-50 text-red-950"
+          : "border-[var(--red)]/10 bg-white";
 
   return (
     <div className="page-shell staff-surface">
@@ -240,12 +373,24 @@ export default function StaffPage() {
       <div className="mx-auto max-w-lg px-4 py-8">
         <h1 className="brand-mark text-4xl text-[var(--red)]">Staff check-in</h1>
         <p className="mt-2 text-[var(--ink-soft)]">
-          Scan entry QR codes, or check guests in manually by ticket number, ticket
-          link, or name search. Duplicate check-ins are blocked.
+          Multi-station QR check-in. Camera stays on after each scan. Never shows
+          success until the server confirms.
         </p>
 
         {!staff ? (
           <form onSubmit={login} className="panel mt-8 space-y-4 p-5">
+            <div>
+              <label className="label" htmlFor="station">
+                Station / device name
+              </label>
+              <input
+                id="station"
+                className="field"
+                value={stationId}
+                onChange={(e) => setStationId(e.target.value)}
+                placeholder="e.g. Door A · iPad"
+              />
+            </div>
             <div>
               <label className="label" htmlFor="username">
                 Username
@@ -279,10 +424,11 @@ export default function StaffPage() {
             </button>
           </form>
         ) : (
-          <div className="mt-8 space-y-4">
+          <div className="mt-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <p>
+              <p className="text-sm">
                 {staff.displayName} · {staff.role}
+                {staff.stationId ? ` · ${staff.stationId}` : ""}
               </p>
               <button type="button" className="btn btn-secondary" onClick={logout}>
                 Log out
@@ -295,16 +441,95 @@ export default function StaffPage() {
               </Link>
             )}
 
-            <button type="button" className="btn btn-primary w-full" onClick={toggleScan}>
-              {scanning ? "Stop camera" : "Scan QR with camera"}
-            </button>
+            {live && (
+              <div className="panel grid grid-cols-2 gap-3 p-4 text-sm sm:grid-cols-4">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-[var(--ink-soft)]">
+                    Registered
+                  </p>
+                  <p className="text-xl font-extrabold">{live.registered}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-[var(--ink-soft)]">
+                    Checked in
+                  </p>
+                  <p className="text-xl font-extrabold text-emerald-700">{live.checkedIn}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-[var(--ink-soft)]">
+                    Remaining
+                  </p>
+                  <p className="text-xl font-extrabold">{live.remaining}</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-[var(--ink-soft)]">
+                    Attendance
+                  </p>
+                  <p className="text-xl font-extrabold">{live.attendancePercent}%</p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-primary flex-1" onClick={toggleScan}>
+                {scanning ? "Stop camera" : "Start continuous QR scan"}
+              </button>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={audioOn}
+                  onChange={(e) => setAudioOn(e.target.checked)}
+                />
+                Audio
+              </label>
+            </div>
             <div id="qr-reader" ref={scannerRef} className="overflow-hidden rounded-2xl" />
+
+            <div className={`rounded-2xl border-2 p-4 transition-colors ${feedbackClass}`}>
+              {guestPanel ? (
+                <>
+                  <p className="text-xs uppercase tracking-wide opacity-70">Guest</p>
+                  <p className="text-2xl font-extrabold leading-tight">{guestPanel.name}</p>
+                  <p className="mt-1 text-sm opacity-80">{guestPanel.details}</p>
+                  <p className="mt-2 text-sm font-semibold">{guestPanel.statusLine}</p>
+                </>
+              ) : (
+                <p className="text-sm text-[var(--ink-soft)]">
+                  Scan a ticket QR — green = checked in, orange = already in, red =
+                  invalid.
+                </p>
+              )}
+              {busy && <p className="mt-2 text-sm font-medium">Confirming with server…</p>}
+              {error && feedback === "invalid" && (
+                <button
+                  type="button"
+                  className="btn btn-secondary mt-3 w-full"
+                  onClick={() => {
+                    if (token.trim()) void checkIn(token, "manual");
+                  }}
+                >
+                  Retry last manual entry
+                </button>
+              )}
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                className="field"
+                value={stationId}
+                onChange={(e) => setStationId(e.target.value)}
+                placeholder="Station name"
+              />
+              <button type="button" className="btn btn-secondary" onClick={saveStation}>
+                Save
+              </button>
+            </div>
 
             <form
               className="panel space-y-4 p-5"
               onSubmit={(e) => {
                 e.preventDefault();
-                checkIn(token, "manual");
+                void checkIn(token, "manual");
               }}
             >
               <div>
@@ -320,7 +545,7 @@ export default function StaffPage() {
                   required
                 />
               </div>
-              <button className="btn btn-primary w-full" type="submit">
+              <button className="btn btn-primary w-full" type="submit" disabled={busy}>
                 Check In Manually
               </button>
             </form>
@@ -328,9 +553,7 @@ export default function StaffPage() {
             <div className="panel space-y-3 p-5">
               <h2 className="font-extrabold text-[var(--red)]">Find guest · manual check-in</h2>
               <p className="text-sm text-[var(--ink-soft)]">
-                Search by name or ticket number, verify identity, then check in one
-                guest at a time. Group members are listed separately — absent guests
-                stay unchecked.
+                Search by name or ticket number. Group members check in one at a time.
               </p>
               <div className="flex gap-2">
                 <input
@@ -363,9 +586,10 @@ export default function StaffPage() {
                         <button
                           type="button"
                           className="btn btn-primary !min-h-10 !px-3 !text-sm"
-                          onClick={() => checkIn(a.id, "manual", true)}
+                          disabled={busy}
+                          onClick={() => void checkIn(a.id, "manual", true)}
                         >
-                          Check In Manually
+                          Check In
                         </button>
                       ) : null}
                     </div>
@@ -385,9 +609,10 @@ export default function StaffPage() {
                                 <button
                                   type="button"
                                   className="btn btn-secondary !min-h-8 !px-2 !text-xs"
-                                  onClick={() => checkIn(m.id, "manual", true)}
+                                  disabled={busy}
+                                  onClick={() => void checkIn(m.id, "manual", true)}
                                 >
-                                  Check In Manually
+                                  Check In
                                 </button>
                               )}
                             </li>
@@ -399,61 +624,42 @@ export default function StaffPage() {
               </ul>
             </div>
 
-            {lastCheckedId && (
-              <button type="button" className="btn btn-danger w-full" onClick={undo}>
-                Undo last / selected check-in
-              </button>
+            {staff.role === "ORGANIZER" && (
+              <p className="text-sm text-[var(--ink-soft)]">
+                Reverse check-ins and remove registrations from the{" "}
+                <Link href="/organizer" className="underline">
+                  organizer dashboard
+                </Link>
+                .
+              </p>
             )}
 
-            <div className="panel space-y-3 p-5">
-              <h2 className="font-extrabold text-[var(--red)]">Remove attendee</h2>
-              <p className="text-sm text-[var(--ink-soft)]">
-                Soft-remove a mistaken registration. Ticket QR is invalidated; the group
-                registration stays. If they already voted, ask an organizer.
-              </p>
-              <div className="flex gap-2">
-                <input
-                  className="field"
-                  placeholder="Search name or contact"
-                  value={removeQ}
-                  onChange={(e) => setRemoveQ(e.target.value)}
-                />
-                <button type="button" className="btn btn-secondary" onClick={searchForRemove}>
-                  Search
-                </button>
+            {live?.recent && live.recent.length > 0 && (
+              <div className="panel space-y-2 p-4">
+                <h2 className="font-extrabold text-[var(--red)]">Recent activity</h2>
+                <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
+                  {live.recent.slice(0, 12).map((r) => (
+                    <li key={r.id} className="flex justify-between gap-2 border-b border-black/5 py-1">
+                      <span>
+                        {r.guestName || "—"} · {r.result || r.action}
+                        {r.staffLabel ? ` · ${r.staffLabel}` : ""}
+                      </span>
+                      <span className="shrink-0 text-[var(--ink-soft)]">
+                        {new Date(r.createdAt).toLocaleTimeString()}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="space-y-2">
-                {removeHits.map((a) => (
-                  <li
-                    key={a.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[var(--red)]/10 p-3 text-sm"
-                  >
-                    <div>
-                      <p className="font-semibold">{a.fullName}</p>
-                      <p className="text-xs text-[var(--ink-soft)]">
-                        {a.status}
-                        {a.ticketRef ? ` · ref ${a.ticketRef}` : ""}
-                        {a.managerName ? ` · mgr ${a.managerName}` : ""}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-danger !min-h-10 !px-3 !text-sm"
-                      onClick={() => removeAttendee(a)}
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            )}
 
-            {error && <p className="text-[var(--red)]">{error}</p>}
-            {message && <p className="text-[var(--green)]">{message}</p>}
+            {message && feedback === "success" && (
+              <p className="text-emerald-700">{message}</p>
+            )}
           </div>
         )}
       </div>
-    <SiteFooter />
+      <SiteFooter />
     </div>
   );
 }

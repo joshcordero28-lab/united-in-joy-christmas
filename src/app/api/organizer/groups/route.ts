@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { GroupStatus, TicketStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
 
 function memberFlags(attendee: {
@@ -26,9 +26,9 @@ function memberFlags(attendee: {
 
 export async function GET() {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
     }
@@ -91,9 +91,9 @@ const patchSchema = z.object({
 
 export async function PATCH(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
     }

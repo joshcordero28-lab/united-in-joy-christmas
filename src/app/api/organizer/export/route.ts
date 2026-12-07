@@ -4,7 +4,7 @@ import {
   groupPrivateGuestCodeForParty,
   privateGuestCodeForAttendee,
 } from "@/lib/private-guest-code";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 
 /** Escape CSV cells and neutralize spreadsheet formula injection (=, +, -, @, tab, CR). */
 function csvEscape(value: string | number | null | undefined): string {
@@ -20,9 +20,9 @@ function csvEscape(value: string | number | null | undefined): string {
 
 export async function GET(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
     }
@@ -193,6 +193,47 @@ export async function GET(request: Request) {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="audit.csv"',
+        },
+      });
+    }
+
+    if (type === "checkin-audit") {
+      const staff = await prisma.staffAccount.findMany({
+        select: { id: true, username: true, displayName: true },
+      });
+      const staffMap = new Map(
+        staff.map((s) => [s.id, s.displayName || s.username]),
+      );
+      const rows = await prisma.checkInEvent.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 10000,
+        include: {
+          attendee: { select: { id: true, fullName: true, ticketNumber: true } },
+        },
+      });
+      const lines = [
+        "createdAt,guestId,guestName,ticketNumber,staffAccount,stationDevice,method,result,action,note",
+        ...rows.map((r) =>
+          [
+            r.createdAt.toISOString(),
+            r.attendeeId,
+            r.guestName || r.attendee.fullName,
+            r.attendee.ticketNumber,
+            r.staffUserId ? staffMap.get(r.staffUserId) || r.staffUserId : "",
+            r.stationId || "",
+            r.method || "",
+            r.result || "",
+            r.action,
+            r.note || "",
+          ]
+            .map(csvEscape)
+            .join(","),
+        ),
+      ];
+      return new NextResponse(lines.join("\n"), {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": 'attachment; filename="checkin-audit.csv"',
         },
       });
     }

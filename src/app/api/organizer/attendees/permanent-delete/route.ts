@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getStaffSession, requireStaff } from "@/lib/session";
+import { requireValidStaffSession } from "@/lib/staff-session";
 import {
   permanentDeleteAttendee,
   previewPermanentDelete,
@@ -20,9 +20,9 @@ const deleteSchema = z.object({
 /** GET?attendeeId= — organizer-only permanent-delete preview. */
 export async function GET(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json(
         { error: "Organizer login required for permanent deletion." },
@@ -51,9 +51,9 @@ export async function GET(request: Request) {
 /** POST — organizer-only permanent delete (typed DELETE confirmation). */
 export async function POST(request: Request) {
   try {
-    const session = await getStaffSession();
+    let session;
     try {
-      requireStaff(session, ["ORGANIZER"]);
+      session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json(
         { error: "Organizer login required for permanent deletion." },
