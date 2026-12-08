@@ -134,6 +134,9 @@ type Attendee = {
 };
 
 type VotingInfo = {
+  /** False when Audience Choice is feature-flagged off for this deploy. */
+  enabled?: boolean;
+  featureEnabled?: boolean;
   visibility: "HIDDEN" | "REVEALED";
   talentVotingState: "CLOSED" | "OPEN";
   resultsPublished: boolean;
@@ -157,6 +160,12 @@ type VotingInfo = {
   legacyKingQueenVoteCount?: number;
   note?: string;
 };
+
+function audienceChoiceUiEnabled(voting: VotingInfo | null): boolean {
+  if (!voting) return false;
+  if (voting.featureEnabled === false || voting.enabled === false) return false;
+  return true;
+}
 
 export default function OrganizerPage() {
   const [authed, setAuthed] = useState(false);
@@ -428,7 +437,9 @@ export default function OrganizerPage() {
     }
     setMessage(
       `Removed ${data.fullName}. Party preserved.${
-        data.resultsCorrectionPending ? " Republish Audience Choice after review." : ""
+        data.resultsCorrectionPending && audienceChoiceUiEnabled(voting)
+          ? " Republish Audience Choice after review."
+          : ""
       }`,
     );
     await loadAll(true);
@@ -862,16 +873,22 @@ export default function OrganizerPage() {
         {message && <p className="text-[var(--green)]">{message}</p>}
 
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[
-            ["Registered", live?.registered ?? dash?.counts.registered],
-            ["Checked in", live?.checkedIn ?? dash?.counts.checkedIn],
-            ["Remaining", live?.remaining],
-            ["Attendance %", live ? `${live.attendancePercent}%` : null],
-            ["Groups pending", dash?.counts.groupsPending],
-            ["Audience votes", dash?.counts.votes],
-            ["Removed", dash?.counts.removed],
-            ["Voided ballots", dash?.counts.voidedVotes],
-          ].map(([label, value]) => (
+          {(
+            [
+              ["Registered", live?.registered ?? dash?.counts.registered],
+              ["Checked in", live?.checkedIn ?? dash?.counts.checkedIn],
+              ["Remaining", live?.remaining],
+              ["Attendance %", live ? `${live.attendancePercent}%` : null],
+              ["Groups pending", dash?.counts.groupsPending],
+              ...(audienceChoiceUiEnabled(voting)
+                ? ([
+                    ["Audience votes", dash?.counts.votes],
+                    ["Voided ballots", dash?.counts.voidedVotes],
+                  ] as const)
+                : []),
+              ["Removed", dash?.counts.removed],
+            ] as const
+          ).map(([label, value]) => (
             <div key={String(label)} className="panel p-4">
               <p className="text-sm text-[var(--red)]">{label}</p>
               <p className="brand-mark text-3xl">{value ?? "—"}</p>
@@ -1061,9 +1078,11 @@ export default function OrganizerPage() {
               <a className="btn btn-secondary" href="/api/organizer/export?type=checkin-audit">
                 Check-in audit CSV
               </a>
-              <a className="btn btn-secondary" href="/api/organizer/export?type=votes">
-                Votes CSV
-              </a>
+              {audienceChoiceUiEnabled(voting) && (
+                <a className="btn btn-secondary" href="/api/organizer/export?type=votes">
+                  Votes CSV
+                </a>
+              )}
             </div>
           </div>
           <p className="mt-2 text-sm text-[var(--ink-soft)]">
@@ -1368,7 +1387,10 @@ export default function OrganizerPage() {
           </h2>
           <p className="mt-1 text-sm text-[var(--ink-soft)]">
             Approve groups and set performance order. Approved groups are the performing
-            acts (and later, when you reveal Audience Choice, the ballot).
+            acts
+            {audienceChoiceUiEnabled(voting)
+              ? " (and later, when you reveal Audience Choice, the ballot)."
+              : "."}
           </p>
           <div className="mt-4 space-y-3">
             {(dash?.groups || []).map((g) => (
@@ -1482,155 +1504,159 @@ export default function OrganizerPage() {
           }}
         />
 
-        <section className="panel p-5">
-          <h2 className="brand-mark text-2xl text-[var(--red)]">Audience Choice (private)</h2>
-          <p className="mt-1 text-sm text-[var(--ink-soft)]">
-            Voting stays off public pages until you reveal it. Phase:{" "}
-            <strong>{voting?.publicPhase || "hidden"}</strong>. Votes cast:{" "}
-            {voting?.voteCount ?? 0}
-            {typeof voting?.voidedVoteCount === "number"
-              ? ` · voided ${voting.voidedVoteCount}`
-              : ""}
-            .
-            {voting?.note ? ` ${voting.note}` : ""}
-          </p>
-          {voting?.resultsCorrectionPending && (
-            <p className="mt-2 text-sm font-semibold text-[var(--red)]">
-              Results correction pending after a voided ballot. Review private tallies, then
-              publish again (or acknowledge) — public results stay unpublished until you do.
+        {audienceChoiceUiEnabled(voting) && (
+          <section className="panel p-5">
+            <h2 className="brand-mark text-2xl text-[var(--red)]">Audience Choice (private)</h2>
+            <p className="mt-1 text-sm text-[var(--ink-soft)]">
+              Voting stays off public pages until you reveal it. Phase:{" "}
+              <strong>{voting?.publicPhase || "hidden"}</strong>. Votes cast:{" "}
+              {voting?.voteCount ?? 0}
+              {typeof voting?.voidedVoteCount === "number"
+                ? ` · voided ${voting.voidedVoteCount}`
+                : ""}
+              .
+              {voting?.note ? ` ${voting.note}` : ""}
             </p>
-          )}
-          {typeof voting?.legacyKingQueenVoteCount === "number" &&
-            voting.legacyKingQueenVoteCount > 0 && (
-              <p className="mt-1 text-xs text-[var(--ink-soft)]">
-                Archived King/Queen history rows retained: {voting.legacyKingQueenVoteCount}.
+            {voting?.resultsCorrectionPending && (
+              <p className="mt-2 text-sm font-semibold text-[var(--red)]">
+                Results correction pending after a voided ballot. Review private tallies, then
+                publish again (or acknowledge) — public results stay unpublished until you do.
               </p>
             )}
-          <div className="mt-4 grid gap-3 md:grid-cols-3">
-            <div className="rounded-xl border border-[var(--red)]/10 p-3">
-              <p className="text-sm font-extrabold text-[var(--red)]">Visibility</p>
-              <p className="text-sm text-[var(--ink-soft)]">
-                {voting?.visibility || "HIDDEN"} (default hidden)
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="btn btn-secondary !min-h-10 !px-3 !text-sm"
-                  onClick={() =>
-                    patchVoting({ visibility: "REVEALED" }, "Voting revealed to attendees")
-                  }
-                >
-                  Reveal to attendees
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-danger !min-h-10 !px-3 !text-sm"
-                  onClick={() =>
-                    patchVoting(
-                      { visibility: "HIDDEN", state: "CLOSED", resultsPublished: false },
-                      "Voting hidden from public",
-                    )
-                  }
-                >
-                  Hide again
-                </button>
-              </div>
-            </div>
-            <div className="rounded-xl border border-[var(--red)]/10 p-3">
-              <p className="text-sm font-extrabold text-[var(--red)]">Voting status</p>
-              <p className="text-sm text-[var(--ink-soft)]">{voting?.talentVotingState || "CLOSED"}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="btn btn-primary !min-h-10 !px-3 !text-sm"
-                  onClick={() => patchVoting({ state: "OPEN" }, "Voting opened")}
-                >
-                  Open voting
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary !min-h-10 !px-3 !text-sm"
-                  onClick={() => patchVoting({ state: "CLOSED" }, "Voting closed")}
-                >
-                  Close voting
-                </button>
-              </div>
-            </div>
-            <div className="rounded-xl border border-[var(--red)]/10 p-3">
-              <p className="text-sm font-extrabold text-[var(--red)]">Results</p>
-              <p className="text-sm text-[var(--ink-soft)]">
-                Published publicly: {voting?.resultsPublished ? "yes" : "no"}
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="btn btn-primary !min-h-10 !px-3 !text-sm"
-                  onClick={() =>
-                    patchVoting({ resultsPublished: true }, "Audience Choice results published")
-                  }
-                >
-                  Publish results
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary !min-h-10 !px-3 !text-sm"
-                  onClick={() =>
-                    patchVoting({ resultsPublished: false }, "Public results unpublished")
-                  }
-                >
-                  Unpublish
-                </button>
-                {voting?.resultsCorrectionPending && (
+            {typeof voting?.legacyKingQueenVoteCount === "number" &&
+              voting.legacyKingQueenVoteCount > 0 && (
+                <p className="mt-1 text-xs text-[var(--ink-soft)]">
+                  Archived King/Queen history rows retained: {voting.legacyKingQueenVoteCount}.
+                </p>
+              )}
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
+              <div className="rounded-xl border border-[var(--red)]/10 p-3">
+                <p className="text-sm font-extrabold text-[var(--red)]">Visibility</p>
+                <p className="text-sm text-[var(--ink-soft)]">
+                  {voting?.visibility || "HIDDEN"} (default hidden)
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
                   <button
                     type="button"
                     className="btn btn-secondary !min-h-10 !px-3 !text-sm"
                     onClick={() =>
+                      patchVoting({ visibility: "REVEALED" }, "Voting revealed to attendees")
+                    }
+                  >
+                    Reveal to attendees
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger !min-h-10 !px-3 !text-sm"
+                    onClick={() =>
                       patchVoting(
-                        { acknowledgeResultsCorrection: true },
-                        "Results correction acknowledged",
+                        { visibility: "HIDDEN", state: "CLOSED", resultsPublished: false },
+                        "Voting hidden from public",
                       )
                     }
                   >
-                    Acknowledge correction
+                    Hide again
                   </button>
-                )}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--red)]/10 p-3">
+                <p className="text-sm font-extrabold text-[var(--red)]">Voting status</p>
+                <p className="text-sm text-[var(--ink-soft)]">
+                  {voting?.talentVotingState || "CLOSED"}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary !min-h-10 !px-3 !text-sm"
+                    onClick={() => patchVoting({ state: "OPEN" }, "Voting opened")}
+                  >
+                    Open voting
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary !min-h-10 !px-3 !text-sm"
+                    onClick={() => patchVoting({ state: "CLOSED" }, "Voting closed")}
+                  >
+                    Close voting
+                  </button>
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--red)]/10 p-3">
+                <p className="text-sm font-extrabold text-[var(--red)]">Results</p>
+                <p className="text-sm text-[var(--ink-soft)]">
+                  Published publicly: {voting?.resultsPublished ? "yes" : "no"}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-primary !min-h-10 !px-3 !text-sm"
+                    onClick={() =>
+                      patchVoting({ resultsPublished: true }, "Audience Choice results published")
+                    }
+                  >
+                    Publish results
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary !min-h-10 !px-3 !text-sm"
+                    onClick={() =>
+                      patchVoting({ resultsPublished: false }, "Public results unpublished")
+                    }
+                  >
+                    Unpublish
+                  </button>
+                  {voting?.resultsCorrectionPending && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary !min-h-10 !px-3 !text-sm"
+                      onClick={() =>
+                        patchVoting(
+                          { acknowledgeResultsCorrection: true },
+                          "Results correction acknowledged",
+                        )
+                      }
+                    >
+                      Acknowledge correction
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-          {voting?.privateResults && voting.privateResults.length > 0 && (
-            <ul className="mt-4 space-y-1 text-sm">
-              <li className="font-extrabold text-[var(--green)]">
-                Private tallies (organizer only; voided excluded)
-              </li>
-              {voting.privateResults.map((r) => (
-                <li key={r.groupId}>
-                  {r.groupName}: {r.votes}
-                  <span className="ml-2 font-mono text-xs text-[var(--ink-soft)]">
-                    {r.groupId}
-                  </span>
+            {voting?.privateResults && voting.privateResults.length > 0 && (
+              <ul className="mt-4 space-y-1 text-sm">
+                <li className="font-extrabold text-[var(--green)]">
+                  Private tallies (organizer only; voided excluded)
                 </li>
-              ))}
-            </ul>
-          )}
-          {voting?.ballotAudit && voting.ballotAudit.length > 0 && (
-            <div className="mt-4 max-h-64 overflow-auto rounded-xl border border-[var(--red)]/10 p-3">
-              <p className="text-sm font-extrabold text-[var(--green)]">
-                Ballot audit (who cast each entitlement)
-              </p>
-              <ul className="mt-2 space-y-1 text-xs text-[var(--ink-soft)]">
-                {voting.ballotAudit.map((b) => (
-                  <li key={b.id}>
-                    {b.attendeeName} → {b.groupName} ·{" "}
-                    {b.castBy === "MANAGER"
-                      ? `manager (${b.managerName || "—"})`
-                      : "attendee self"}
-                    {b.voidedAt ? ` · VOIDED (${b.voidedReason || "audit"})` : ""}
+                {voting.privateResults.map((r) => (
+                  <li key={r.groupId}>
+                    {r.groupName}: {r.votes}
+                    <span className="ml-2 font-mono text-xs text-[var(--ink-soft)]">
+                      {r.groupId}
+                    </span>
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-        </section>
+            )}
+            {voting?.ballotAudit && voting.ballotAudit.length > 0 && (
+              <div className="mt-4 max-h-64 overflow-auto rounded-xl border border-[var(--red)]/10 p-3">
+                <p className="text-sm font-extrabold text-[var(--green)]">
+                  Ballot audit (who cast each entitlement)
+                </p>
+                <ul className="mt-2 space-y-1 text-xs text-[var(--ink-soft)]">
+                  {voting.ballotAudit.map((b) => (
+                    <li key={b.id}>
+                      {b.attendeeName} → {b.groupName} ·{" "}
+                      {b.castBy === "MANAGER"
+                        ? `manager (${b.managerName || "—"})`
+                        : "attendee self"}
+                      {b.voidedAt ? ` · VOIDED (${b.voidedReason || "audit"})` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
 
         <section className="panel p-5">
           <h2 className="brand-mark text-2xl text-[var(--red)]">Audit log</h2>

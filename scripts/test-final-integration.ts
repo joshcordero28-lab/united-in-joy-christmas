@@ -114,6 +114,15 @@ async function main() {
     assert(s.res.ok, "staff login");
   }
 
+  {
+    const { res: flagRes, json: flagJ } = await req("/api/organizer/voting", { jar: orgJar });
+    assert(flagRes.ok, "Organizer voting status");
+    assert(
+      flagJ.featureEnabled === true || flagJ.enabled === true,
+      "Final integration Audience Choice checks require AUDIENCE_CHOICE_ENABLED=true on the server.",
+    );
+  }
+
   // Reveal voting for method tests, restore later
   {
     const reveal = await req("/api/organizer/voting", {

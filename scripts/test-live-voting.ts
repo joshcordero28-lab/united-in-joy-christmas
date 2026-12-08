@@ -339,12 +339,18 @@ async function main() {
       body: JSON.stringify({ token, method: "manual" }),
     });
 
-    // Need Audience Choice revealed for voter login endpoint
-    await req("/api/organizer/voting", {
-      method: "PATCH",
-      jar: orgJar,
-      body: JSON.stringify({ visibility: "REVEALED", state: "OPEN" }),
-    });
+    // Voter login is gated by Audience Choice reveal when that feature is enabled.
+    // When Audience Choice is feature-disabled, login still works for Live Voting.
+    {
+      const { json: ac } = await req("/api/organizer/voting", { jar: orgJar });
+      if (ac.featureEnabled === true || ac.enabled === true) {
+        await req("/api/organizer/voting", {
+          method: "PATCH",
+          jar: orgJar,
+          body: JSON.stringify({ visibility: "REVEALED", state: "OPEN" }),
+        });
+      }
+    }
 
     const phone1: Jar = new Map();
     const phone2: Jar = new Map();

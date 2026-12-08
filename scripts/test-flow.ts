@@ -93,6 +93,14 @@ async function main() {
       }),
     });
     assert(oLogin.ok, "Organizer login for hide");
+    {
+      const { res: flagRes, json: flagJ } = await req("/api/organizer/voting", { jar: orgJar });
+      assert(flagRes.ok, "Organizer voting status");
+      assert(
+        flagJ.featureEnabled === true || flagJ.enabled === true,
+        "Audience Choice flow tests require AUDIENCE_CHOICE_ENABLED=true on the server (restart after setting).",
+      );
+    }
     await req("/api/organizer/voting", {
       method: "PATCH",
       jar: orgJar,
