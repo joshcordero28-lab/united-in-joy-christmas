@@ -179,7 +179,11 @@ export const staffGuide: GuideDocument = {
         },
         {
           label: "When to escalate",
-          body: "Escalate to an organizer for: reverse check-in, remove/restore registrations, approve pending tickets, Private Guest Codes, staff accounts, live voting, or anything that needs the Organizer dashboard.",
+          body: "Escalate to an organizer for: reverse check-in, remove/restore registrations, approve pending tickets, Private Guest Codes, staff accounts, live voting, Live Grand Raffle draws, or anything that needs the Organizer dashboard.",
+        },
+        {
+          label: "Watching the Live Grand Raffle",
+          body: "Guests (and staff phones) can open /raffle/live with no login to watch draws. Only organizers start draws or manage prizes — staff cannot administer the raffle.",
         },
       ],
       links: [{ label: "Back to Staff check-in", href: "/staff" }],

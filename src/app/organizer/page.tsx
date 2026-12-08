@@ -6,6 +6,7 @@ import { ClientSiteHeader } from "@/components/ClientSiteHeader";
 import { GuideHelpLink } from "@/components/guide/GuideHelpLink";
 import { GuideNavButtons } from "@/components/guide/GuideNavButtons";
 import { LiveVotingOrganizerPanel } from "@/components/LiveVotingOrganizerPanel";
+import { RaffleOrganizerPanel } from "@/components/RaffleOrganizerPanel";
 import { SiteFooter } from "@/components/SiteFooter";
 
 type LiveAttendance = {
@@ -1502,6 +1503,17 @@ export default function OrganizerPage() {
         </section>
 
         <LiveVotingOrganizerPanel
+          onMessage={(msg) => {
+            setMessage(msg);
+            setError(null);
+          }}
+          onError={(msg) => {
+            setError(msg);
+            setMessage(null);
+          }}
+        />
+
+        <RaffleOrganizerPanel
           onMessage={(msg) => {
             setMessage(msg);
             setError(null);

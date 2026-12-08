@@ -6,7 +6,7 @@ export const organizerGuide: GuideDocument = {
   audience: "ORGANIZER",
   title: "Organizer guide",
   description:
-    "Full walkthrough of the Organizer dashboard: guests, attendance, staff, talent show, and Live Voting.",
+    "Full walkthrough of the Organizer dashboard: guests, attendance, staff, talent show, Live Voting, and Live Grand Raffle.",
   sections: [
     {
       id: "org-dashboard",
@@ -314,19 +314,78 @@ export const organizerGuide: GuideDocument = {
       ],
     },
     {
+      id: "org-live-raffle",
+      title: "Live Grand Raffle",
+      summary: "Create prizes, set eligibility, run synced draws, and announce winners on the public screen.",
+      keywords: [
+        "Live Grand Raffle",
+        "raffle",
+        "prize",
+        "draw",
+        "eligible",
+        "redraw",
+        "claimed",
+        "/raffle/live",
+        "presentation",
+        "QR",
+      ],
+      steps: [
+        {
+          title: "Open Live Grand Raffle",
+          body: "On the Organizer dashboard, scroll to Live Grand Raffle (organizer-only — staff never see this section or its APIs).",
+        },
+        {
+          title: "Configure eligibility",
+          body: "Choose Checked-in only (default) or All registered guests. Keep Exclude previous winners on unless you intentionally allow repeats. Animation duration is 8–12 seconds.",
+        },
+        {
+          title: "Add prizes",
+          body: "Create prizes with name, quantity, and optional JPEG/PNG/WebP image (size-limited). Select a prize with remaining quantity before starting a draw.",
+        },
+        {
+          title: "Public screen & QR",
+          body: "Copy the public link or Save QR for /raffle/live. Open presentation on the projector/LED. Guests need no login and no Private Guest Code.",
+        },
+        {
+          title: "Start draw",
+          body: "Tap Start draw for selected prize. The server picks the winner with crypto-secure RNG and broadcasts a shared timeline. All screens show the same countdown → name shuffle → reveal.",
+        },
+        {
+          title: "Confirm, claim, or redraw",
+          body: "After reveal, Confirm / announce winner. Mark claimed when the prize is collected. To redraw (absent/disqualified), enter a mandatory reason — the prior result is voided and a new draw starts.",
+        },
+        {
+          title: "Exclusions & reset",
+          body: "Search guests and exclude with a recorded reason. Reset raffle requires typing RESET RAFFLE; it clears draws/exclusions but keeps prize definitions.",
+        },
+      ],
+      note: "Guest category filters are not available in this event’s data model — use registered vs checked-in and manual exclusions.",
+      links: [
+        { label: "Organizer Live Raffle", href: "/organizer#guide-live-raffle" },
+        { label: "Public raffle screen", href: "/raffle/live" },
+      ],
+    },
+    {
       id: "org-awards",
       title: "Awards",
       summary: "How awards work today vs Pending dedicated award categories.",
-      keywords: ["awards", "King", "Queen", "guest awards", "categories"],
+      keywords: ["awards", "King", "Queen", "guest awards", "categories", "raffle"],
       steps: [
         {
           title: "Guest awards via Live Voting",
           body: "Create a Live Voting poll titled for the award, add nominees as Choices, Start Voting, show the projector, then announce the Winner from Live status.",
         },
+        {
+          title: "Grand raffle prizes",
+          body: "Use Live Grand Raffle for physical prize draws among eligible guests (checked-in by default).",
+        },
       ],
       pending:
         "Dedicated awards categories with built-in guest award voting (and legacy King/Queen self-vote UI) are Pending / archived. King/Queen history may still appear as archived counts; do not treat that UI as active.",
-      links: [{ label: "Live Voting on dashboard", href: "/organizer#guide-live-voting" }],
+      links: [
+        { label: "Live Voting on dashboard", href: "/organizer#guide-live-voting" },
+        { label: "Live Grand Raffle", href: "/organizer#guide-live-raffle" },
+      ],
     },
     {
       id: "org-security",
@@ -388,7 +447,11 @@ export const organizerGuide: GuideDocument = {
         },
         {
           label: "Announce winners",
-          body: "Read the Live Voting result (Winner / Tie / No votes cast). Do not invent rankings the app does not show.",
+          body: "Read the Live Voting result (Winner / Tie / No votes cast). For physical prizes, run Live Grand Raffle and Confirm / announce on the public screen.",
+        },
+        {
+          label: "Live Grand Raffle",
+          body: "Add prizes → open /raffle/live on the projector → Start draw → Confirm winner → Mark claimed. Redraw only with a written reason.",
         },
         {
           label: "Close registration & review attendance",

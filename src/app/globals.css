@@ -471,6 +471,139 @@ a {
   color: var(--green);
 }
 
+/* —— Live Grand Raffle presentation —— */
+.raffle-bulb {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  box-shadow: 0 0 10px currentColor;
+  animation: raffle-twinkle 1.8s ease-in-out infinite;
+}
+
+@keyframes raffle-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.raffle-prize-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 1.25rem;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(232, 185, 35, 0.35);
+}
+
+.raffle-prize-image {
+  width: 4.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+  border-radius: 0.85rem;
+  border: 2px solid rgba(232, 185, 35, 0.55);
+}
+
+.raffle-prize-image-lg {
+  width: min(220px, 50vw);
+  height: min(220px, 50vw);
+  object-fit: cover;
+  border-radius: 1rem;
+  border: 3px solid rgba(232, 185, 35, 0.65);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.raffle-countdown-wrap {
+  animation: raffle-pulse 1s ease-in-out infinite;
+}
+
+.raffle-countdown-digit {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(5rem, 18vw, 9rem);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--gold-bright);
+  text-shadow: 0 0 40px rgba(232, 185, 35, 0.55);
+}
+
+@keyframes raffle-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+.raffle-shuffle-frame {
+  perspective: 800px;
+}
+
+.raffle-shuffle-window {
+  border-radius: 1.25rem;
+  border: 2px solid rgba(232, 185, 35, 0.5);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.45), rgba(15, 61, 36, 0.55));
+  padding: 1.25rem 1.5rem;
+  box-shadow: inset 0 0 40px rgba(232, 185, 35, 0.12);
+}
+
+.raffle-shuffle-name {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(1.75rem, 6vw, 3.25rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  min-height: 1.2em;
+  transition: transform 0.08s ease;
+}
+
+.raffle-shuffle-winner {
+  color: var(--gold-bright);
+  animation: raffle-winner-pop 0.6s ease-out;
+}
+
+@keyframes raffle-winner-pop {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.2;
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.raffle-congrats {
+  margin-top: 0.5rem;
+  animation: raffle-winner-pop 0.7s ease-out;
+}
+
+.raffle-waiting {
+  animation: raffle-fade-in 1.2s ease-out;
+}
+
+@keyframes raffle-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media print {
   body {
     background: white !important;
