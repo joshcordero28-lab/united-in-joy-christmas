@@ -12,19 +12,30 @@ export const staffGuide: GuideDocument = {
       id: "staff-getting-started",
       title: "Getting started",
       summary: "Sign in at the check-in desk and set up your phone or tablet.",
-      keywords: ["login", "sign in", "dashboard", "station", "camera", "permission"],
+      keywords: [
+        "login",
+        "sign in",
+        "dashboard",
+        "station",
+        "camera",
+        "permission",
+        "Wi-Fi",
+        "mobile data",
+        "HTTPS",
+        "offline",
+      ],
       steps: [
         {
           title: "Open the Staff page",
-          body: "Go to Staff check-in (/staff). Use the same Wi‑Fi or network the event uses so the scanner stays online.",
+          body: "On your own phone or tablet, open the public HTTPS Staff check-in link (https://united-in-joy.apps.grok.bot/staff, or /staff on this site). Any Wi‑Fi or mobile data works — you do not need the venue’s network. Use HTTPS so the camera permission is allowed.",
         },
         {
           title: "Name your station",
           body: "On the sign-in form, fill in Station / device name (for example “Door A · iPad”). This label shows in live activity so organizers know which desk handled a guest.",
         },
         {
-          title: "Sign in",
-          body: "Enter the Username and Password your organizer gave you, then tap Sign in. After login you see your name, role, and station at the top.",
+          title: "Sign in once on this device",
+          body: "Enter the Username and Password your organizer gave you, then tap Sign in. Log in once per phone/tablet — each device keeps its own session. After login you see your name, role, and station at the top.",
         },
         {
           title: "Update the station later (optional)",
@@ -34,10 +45,14 @@ export const staffGuide: GuideDocument = {
           title: "Allow the camera",
           body: "Tap Start continuous QR scan. When the browser asks for camera access, choose Allow. Use the rear camera when possible. Tap Stop camera when you take a break.",
         },
+        {
+          title: "Test before doors open",
+          body: "At the entrance (or wherever you will stand), confirm the phone has internet, the HTTPS page loads, camera starts, and one test scan reaches the server. There is no offline mode — every scan needs a live connection.",
+        },
       ],
       bullets: [
         "You stay signed in on this device until you tap Log out, an organizer revokes the session, or your account is deactivated.",
-        "Another staff phone can sign in at the same time — new logins do not kick you out.",
+        "Another staff phone can sign in at the same time on its own connection — new logins do not kick you out.",
         "Optional Audio checkbox plays short tones: success, already checked in, or invalid.",
       ],
       links: [{ label: "Open Staff check-in", href: "/staff" }],
@@ -140,7 +155,7 @@ export const staffGuide: GuideDocument = {
       callouts: [
         {
           label: "Camera won’t start",
-          body: "Refresh the page, tap Start continuous QR scan again, and Allow camera permission. Close other apps using the camera. Prefer HTTPS and a modern mobile browser.",
+          body: "Open the HTTPS Staff link (not plain http), refresh, tap Start continuous QR scan again, and Allow camera permission. Close other apps using the camera. Use a modern mobile browser.",
         },
         {
           label: "QR not recognized",
@@ -156,7 +171,7 @@ export const staffGuide: GuideDocument = {
         },
         {
           label: "Slow or no internet",
-          body: "Wait for Confirming with server…. On network errors use Retry last manual entry when offered. Do not assume success offline.",
+          body: "Each scan needs a live connection (Wi‑Fi or mobile data — either is fine). Wait for Confirming with server…. On network errors use Retry last manual entry when offered. There is no offline mode — do not assume success without a green confirmation.",
         },
         {
           label: "Session expired / signed out",
@@ -177,7 +192,7 @@ export const staffGuide: GuideDocument = {
       callouts: [
         {
           label: "Prepare stations",
-          body: "Charge devices, open /staff, set Station / device name, Sign in, Start continuous QR scan, Allow camera, confirm Audio if desired, glance at live counters.",
+          body: "Charge phones, open the HTTPS Staff link on each device’s own Wi‑Fi or mobile data, set Station / device name, Sign in once per device, Start continuous QR scan, Allow camera, test one scan at the entrance before doors open, glance at live counters.",
         },
         {
           label: "Check-in arrivals",
@@ -197,7 +212,7 @@ export const staffGuide: GuideDocument = {
         },
         {
           label: "Technical issues",
-          body: "Retry camera, switch to manual entry, check Wi‑Fi, re-login. Escalate if still blocked.",
+          body: "Retry camera, switch to manual entry, check internet (Wi‑Fi or mobile data), re-open the HTTPS Staff link, re-login on this device. Escalate if still blocked.",
         },
       ],
       links: [{ label: "Staff check-in", href: "/staff" }],

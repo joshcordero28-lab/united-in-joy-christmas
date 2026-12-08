@@ -356,7 +356,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           label: "Connectivity",
-          body: "Check-in and voting need network. Staff should wait for server confirmation. Retry after reconnecting; duplicates stay blocked.",
+          body: "The app is public HTTPS — staff phones can use any Wi‑Fi or mobile data (no shared venue network required). Every check-in and vote needs a live connection; there is no offline mode. Staff should wait for server confirmation. Retry after reconnecting; duplicates stay blocked.",
         },
         {
           label: "Interrupted check-in",
@@ -380,7 +380,7 @@ export const organizerGuide: GuideDocument = {
       callouts: [
         {
           label: "Prepare stations",
-          body: "Create/activate staff accounts, confirm devices can sign in at /staff, name stations, test one QR scan, open Live check-in activity.",
+          body: "Create/activate staff accounts. Have each phone open the HTTPS Staff link on its own Wi‑Fi or mobile data, sign in once per device, name stations, and test one QR scan at the entrance before doors open. Open Live check-in activity.",
         },
         {
           label: "Check-in arrivals",
