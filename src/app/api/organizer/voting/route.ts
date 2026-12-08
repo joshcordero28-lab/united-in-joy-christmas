@@ -4,6 +4,7 @@ import { VotingState, VotingVisibility } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { getEventConfig } from "@/lib/event";
+import { isAudienceChoiceEnabled } from "@/lib/feature-flags";
 import { writeAudit } from "@/lib/audit";
 import { activeVoteWhere, countActiveVotes } from "@/lib/attendee-removal";
 
@@ -21,11 +22,32 @@ const patchSchema = z.object({
 
 export async function GET() {
   try {
-    let session;
     try {
-      session = await requireValidStaffSession(["ORGANIZER"]);
+      await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
+    }
+
+    const featureEnabled = isAudienceChoiceEnabled();
+    if (!featureEnabled) {
+      return NextResponse.json({
+        enabled: false,
+        featureEnabled: false,
+        visibility: "HIDDEN",
+        talentVotingState: "CLOSED",
+        resultsPublished: false,
+        resultsCorrectionPending: false,
+        resultsLabel: "Audience Choice",
+        privateResults: [],
+        ties: null,
+        voteCount: 0,
+        voidedVoteCount: 0,
+        approvedGroups: [],
+        ballotAudit: [],
+        legacyKingQueenVoteCount: 0,
+        publicPhase: "feature_disabled",
+        note: "Audience Choice is disabled for this event (AUDIENCE_CHOICE_ENABLED). Set to true and restart to restore.",
+      });
     }
 
     const event = await getEventConfig();
@@ -69,6 +91,8 @@ export async function GET() {
     });
 
     return NextResponse.json({
+      enabled: true,
+      featureEnabled: true,
       visibility: event.talentVotingVisibility,
       talentVotingState:
         event.talentVotingState === "OPEN" ? "OPEN" : "CLOSED",
@@ -132,6 +156,10 @@ export async function PATCH(request: Request) {
       session = await requireValidStaffSession(["ORGANIZER"]);
     } catch {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
+    }
+
+    if (!isAudienceChoiceEnabled()) {
+      return NextResponse.json({ error: "Not found." }, { status: 404 });
     }
 
     const body = await request.json();

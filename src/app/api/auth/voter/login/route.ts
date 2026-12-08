@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { verifyVotingCredential } from "@/lib/crypto";
 import { getVoterSession } from "@/lib/session";
 import { getEventConfig } from "@/lib/event";
+import { isAudienceChoiceEnabled } from "@/lib/feature-flags";
 import { getPublicVotingGate } from "@/lib/voting-public";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { isBookingRefInput, normalizeTicketNumber } from "@/lib/booking-ref";
@@ -25,9 +26,14 @@ const INVALID = "Invalid private guest code or ticket.";
 
 export async function POST(request: Request) {
   try {
-    const gate = await getPublicVotingGate();
-    if (!gate.visible) {
-      return NextResponse.json({ error: "Not found." }, { status: 404 });
+    // Audience Choice ballot login is gated by reveal when the feature is on.
+    // When Audience Choice is feature-flagged off, still allow establishing a
+    // voter session so Live Voting can bind verified cross-device votes.
+    if (isAudienceChoiceEnabled()) {
+      const gate = await getPublicVotingGate();
+      if (!gate.visible) {
+        return NextResponse.json({ error: "Not found." }, { status: 404 });
+      }
     }
 
     const ip = clientIp(request);

@@ -218,6 +218,14 @@ async function main() {
       password: process.env.ORGANIZER_PASSWORD,
     }),
   });
+  {
+    const { res: flagRes, json: flagJ } = await req("/api/organizer/voting", { jar: orgJar });
+    assert(flagRes.ok, "Organizer voting status");
+    assert(
+      flagJ.featureEnabled === true || flagJ.enabled === true,
+      "Group ticket voting entitlement checks require AUDIENCE_CHOICE_ENABLED=true on the server.",
+    );
+  }
   await req("/api/organizer/voting", {
     method: "PATCH",
     jar: orgJar,

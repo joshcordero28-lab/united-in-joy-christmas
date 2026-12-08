@@ -106,6 +106,15 @@ async function main() {
     pass("Staff login");
   }
 
+  {
+    const { res: flagRes, json: flagJ } = await req("/api/organizer/voting", { jar: orgJar });
+    assert(flagRes.ok, "Organizer voting status");
+    assert(
+      flagJ.featureEnabled === true || flagJ.enabled === true,
+      "Soft-remove ballot tests require AUDIENCE_CHOICE_ENABLED=true on the server.",
+    );
+  }
+
   // Keep voting hidden for public checks later; open briefly for ballot tests.
   await req("/api/organizer/voting", {
     method: "PATCH",

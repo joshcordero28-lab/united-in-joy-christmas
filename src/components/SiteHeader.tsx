@@ -1,7 +1,7 @@
 import { getPublicVotingGate } from "@/lib/voting-public";
 import { SiteHeaderView } from "./SiteHeaderView";
 
-/** Server header that hides Audience Choice until organizer reveal. */
+/** Server header that hides Audience Choice until enabled + organizer reveal. */
 export async function SiteHeader({
   compact = false,
   onRed = false,
