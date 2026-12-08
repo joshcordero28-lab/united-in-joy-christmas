@@ -21,7 +21,10 @@
     "test:live-voting": "tsx scripts/test-live-voting.ts",
     "test:multi-staff-checkin": "tsx scripts/test-multi-staff-checkin.ts",
     "test:audience-choice-disabled": "tsx scripts/test-audience-choice-disabled.ts",
-    "test:user-guide-access": "tsx scripts/test-user-guide-access.ts"
+    "test:user-guide-access": "tsx scripts/test-user-guide-access.ts",
+    "test:live-raffle": "tsx scripts/test-live-raffle.ts",
+    "test:load-raffle": "tsx scripts/load-test-raffle.ts",
+    "test:e2e-raffle-sync": "tsx scripts/e2e-raffle-sync.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

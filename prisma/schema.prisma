@@ -187,6 +187,8 @@ model Attendee {
   audienceVotes      AudienceVote[]
   /// Timed Live Voting ballots cast by this attendee (one per poll).
   livePollVotes      LivePollVote[]
+  raffleExclusions   RaffleExclusion[]
+  raffleWins         RaffleDraw[]
 
   @@index([fullName])
   @@index([status])
@@ -419,4 +421,108 @@ model LivePollVote {
   @@index([pollId])
   @@index([choiceId])
   @@index([voterId])
+}
+
+/// Live Grand Raffle — eligibility for a draw.
+enum RaffleEligibilityMode {
+  /// All non-cancelled / non-removed issued tickets.
+  ALL_REGISTERED
+  /// Only guests with checkedInAt set (default).
+  CHECKED_IN_ONLY
+}
+
+/// Lifecycle of a single raffle draw (server-authoritative).
+enum RaffleDrawStatus {
+  /// Timeline running: countdown → shuffle → reveal (derived from timestamps).
+  ANIMATING
+  /// Animation finished; winner shown; awaiting organizer confirm/redraw.
+  REVEALED
+  /// Organizer confirmed / announced the winner.
+  CONFIRMED
+  /// Redrawn or disqualified (mandatory reason). Does not consume prize quantity.
+  VOIDED
+}
+
+/// Singleton raffle settings (id = "default").
+model RaffleSettings {
+  id                       String                @id @default("default")
+  eligibilityMode          RaffleEligibilityMode @default(CHECKED_IN_ONLY)
+  excludePreviousWinners   Boolean               @default(true)
+  /// Total draw animation budget in ms (countdown + shuffle). Default 10s; clamp 8–12s in API.
+  animationDurationMs      Int                   @default(10000)
+  /// Fixed countdown portion before name shuffle (ms).
+  countdownMs              Int                   @default(3000)
+  /// Currently animating/revealed draw (at most one). Cleared when confirmed/voided.
+  activeDrawId             String?               @unique
+  updatedAt                DateTime              @updatedAt
+
+  activeDraw RaffleDraw? @relation("ActiveDraw", fields: [activeDrawId], references: [id], onDelete: SetNull)
+}
+
+model RafflePrize {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  /// Size-limited data URL (image/jpeg|png|webp). No external object storage in this app.
+  imageDataUrl String?
+  quantity    Int      @default(1)
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  draws RaffleDraw[]
+
+  @@index([sortOrder])
+  @@index([isActive])
+}
+
+/// Manual exclusion from raffle eligibility (with recorded reason).
+model RaffleExclusion {
+  id         String   @id @default(cuid())
+  attendeeId String   @unique
+  reason     String
+  createdById String?
+  createdAt  DateTime @default(now())
+
+  attendee Attendee @relation(fields: [attendeeId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+}
+
+/// One draw attempt for a prize. Winner is chosen server-side at start (crypto.randomInt).
+model RaffleDraw {
+  id                 String           @id @default(cuid())
+  prizeId            String
+  /// Client idempotency key — retries replay the same draw.
+  idempotencyKey     String           @unique
+  winnerAttendeeId   String
+  /// Public display name snapshot (full name as on tickets). Never contact info.
+  winnerDisplayName  String
+  eligibleCount      Int
+  /// SHA-256 of sorted eligible attendee ids at draw start (audit / fairness).
+  eligibleSnapshotHash String
+  status             RaffleDrawStatus @default(ANIMATING)
+  /// Server-controlled animation timeline.
+  startedAt          DateTime
+  countdownEndsAt    DateTime
+  shuffleEndsAt      DateTime
+  revealAt           DateTime
+  confirmedAt        DateTime?
+  voidedAt           DateTime?
+  voidReason         String?
+  claimedAt          DateTime?
+  createdById        String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  prize          RafflePrize     @relation(fields: [prizeId], references: [id], onDelete: Restrict)
+  winnerAttendee Attendee        @relation(fields: [winnerAttendeeId], references: [id], onDelete: Restrict)
+  settingsAsActive RaffleSettings[] @relation("ActiveDraw")
+
+  @@index([prizeId])
+  @@index([winnerAttendeeId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([claimedAt])
 }
