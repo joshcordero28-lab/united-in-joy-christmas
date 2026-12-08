@@ -274,8 +274,8 @@ export default function FindTicketsPage() {
                 My Tickets
               </ManageMyTicketsLink>
               <p className="text-xs text-[var(--ink-soft)]">
-                Full group dashboard and controlled group voting when Audience Choice is
-                open. Every active ticket QR for this booking is shown below.
+                Full group dashboard for this booking. Every active ticket QR is shown
+                below.
               </p>
             </div>
             <ul className="space-y-4">

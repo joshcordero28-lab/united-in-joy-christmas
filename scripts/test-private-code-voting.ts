@@ -94,6 +94,15 @@ async function main() {
     assert(res.ok, "Staff login");
   }
 
+  {
+    const { res: flagRes, json: flagJ } = await req("/api/organizer/voting", { jar: orgJar });
+    assert(flagRes.ok, "Organizer voting status");
+    assert(
+      flagJ.featureEnabled === true || flagJ.enabled === true,
+      "Private-code voting tests require AUDIENCE_CHOICE_ENABLED=true on the server.",
+    );
+  }
+
   // Ensure voting visible + open
   await req("/api/organizer/voting", {
     method: "PATCH",
