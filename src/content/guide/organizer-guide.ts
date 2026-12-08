@@ -6,7 +6,7 @@ export const organizerGuide: GuideDocument = {
   audience: "ORGANIZER",
   title: "Organizer guide",
   description:
-    "Full walkthrough of the Organizer dashboard: guests, attendance, staff, talent show, Audience Choice, and Live Voting.",
+    "Full walkthrough of the Organizer dashboard: guests, attendance, staff, talent show, and Live Voting.",
   sections: [
     {
       id: "org-dashboard",
@@ -20,7 +20,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           title: "Read the counters",
-          body: "Tiles show Registered, Checked in, Remaining, Attendance %, Groups pending, Audience votes, Removed, and Voided ballots. Checked-in numbers refresh from live attendance.",
+          body: "Tiles show Registered, Checked in, Remaining, Attendance %, Groups pending, and Removed. Checked-in numbers refresh from live attendance.",
         },
         {
           title: "Live check-in activity",
@@ -44,7 +44,7 @@ export const organizerGuide: GuideDocument = {
       steps: [
         {
           title: "Open Attendees",
-          body: "Scroll to Attendees. Export buttons: CSV, Groups CSV, Audit CSV, Check-in audit CSV, Votes CSV.",
+          body: "Scroll to Attendees. Export buttons: CSV, Groups CSV, Audit CSV, and Check-in audit CSV.",
         },
         {
           title: "Search",
@@ -56,7 +56,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           title: "Read a row",
-          body: "Each card shows name, status, ticket/booking refs, check-in state, manager, party size, vote usage, and voided ballot notes when relevant. Party members list under group bookings.",
+          body: "Each card shows name, status, ticket/booking refs, check-in state, manager, and party size when relevant. Party members list under group bookings.",
         },
       ],
       links: [{ label: "Open Attendees on dashboard", href: "/organizer#guide-attendees" }],
@@ -110,7 +110,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           title: "Replace QR",
-          body: "Replace QR invalidates the previous QR while keeping the same attendee, ticket number, check-in, and votes. Confirm the warning dialog before continuing. Prefer Re-send if the guest only lost the confirmation message.",
+          body: "Replace QR invalidates the previous QR while keeping the same attendee, ticket number, and check-in. Confirm the warning dialog before continuing. Prefer Re-send if the guest only lost the confirmation message.",
         },
         {
           title: "Copy Private Guest Codes",
@@ -282,19 +282,18 @@ export const organizerGuide: GuideDocument = {
           body: "Close Voting Now ends early, or wait for the timer. Results show Winner: …, Tie: …, or No votes cast. Use Duplicate for new round for the next heat.",
         },
       ],
-      note: "Live Voting is separate from Audience Choice (talent ballot). You can use Live Voting for guest awards or other timed activities.",
+      note: "Use Live Voting for timed guest polls, talent rounds, guest awards, or other activities during the event.",
       links: [{ label: "Organizer Live Voting", href: "/organizer#guide-live-voting" }],
     },
     {
       id: "org-talent",
-      title: "Talent show & Audience Choice",
-      summary: "Approve acts and run the Audience Choice ballot.",
+      title: "Talent show",
+      summary: "Approve acts, set performance order, and review members.",
       keywords: [
         "Christmas Group Talent Show",
-        "Audience Choice",
-        "Open voting",
-        "Publish results",
-        "Reveal",
+        "Approve",
+        "Set order",
+        "contestants",
       ],
       steps: [
         {
@@ -302,23 +301,16 @@ export const organizerGuide: GuideDocument = {
           body: "Christmas Group Talent Show lists groups with status, order, talent type, leader, and member flags. Approve / Reject / Set order / Clear member review.",
         },
         {
-          title: "Audience Choice visibility",
-          body: "Under Audience Choice (private): Reveal to attendees or Hide again. Voting stays off public pages until revealed.",
-        },
-        {
-          title: "Open / close ballot",
-          body: "Open voting / Close voting controls whether ballots are accepted. Guests vote via the Audience Choice flow when visible.",
-        },
-        {
-          title: "Private tallies & publish",
-          body: "Review Private tallies (organizer only; voided excluded) and Ballot audit. Publish results or Unpublish. If Results correction pending appears after a voided ballot, publish again or Acknowledge correction.",
+          title: "Guest voting during the show",
+          body: "For timed guest polls during talent rounds, use Live Voting (create a poll, start it, open the projector). There is no separate talent-voting screen on the organizer dashboard.",
         },
       ],
       pending:
-        "A separate judged “talent show rankings” UI beyond Audience Choice tallies and Live Voting winners is Pending. Announce any judged overall winner outside the app if needed.",
+        "A separate judged “talent show rankings” UI beyond Live Voting winners is Pending. Announce any judged overall winner outside the app if needed.",
       links: [
         { label: "Organizer dashboard", href: "/organizer" },
         { label: "Talent Show signup", href: "/competitions" },
+        { label: "Live Voting", href: "/organizer#guide-live-voting" },
       ],
     },
     {
@@ -330,10 +322,6 @@ export const organizerGuide: GuideDocument = {
         {
           title: "Guest awards via Live Voting",
           body: "Create a Live Voting poll titled for the award, add nominees as Choices, Start Voting, show the projector, then announce the Winner from Live status.",
-        },
-        {
-          title: "Audience Choice",
-          body: "Audience Choice is the talent-group ballot (not a general awards catalog).",
         },
       ],
       pending:
@@ -364,7 +352,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           label: "Interrupted voting",
-          body: "Live Voting uses the server clock. Re-open Links & QR / projector. Close Voting Now if needed, then Duplicate for new round. Audience Choice can be Closed / Hidden independently.",
+          body: "Live Voting uses the server clock. Re-open Links & QR / projector. Close Voting Now if needed, then Duplicate for new round.",
         },
       ],
       links: [
@@ -400,7 +388,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           label: "Announce winners",
-          body: "Read Live Voting result or Audience Choice private tallies / published results. Do not invent rankings the app does not show.",
+          body: "Read the Live Voting result (Winner / Tie / No votes cast). Do not invent rankings the app does not show.",
         },
         {
           label: "Close registration & review attendance",
