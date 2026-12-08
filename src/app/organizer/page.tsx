@@ -3,6 +3,8 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ClientSiteHeader } from "@/components/ClientSiteHeader";
+import { GuideHelpLink } from "@/components/guide/GuideHelpLink";
+import { GuideNavButtons } from "@/components/guide/GuideNavButtons";
 import { LiveVotingOrganizerPanel } from "@/components/LiveVotingOrganizerPanel";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -864,9 +866,12 @@ export default function OrganizerPage() {
             <h1 className="brand-mark text-4xl text-[var(--red)]">Dashboard</h1>
             <p className="text-[var(--ink-soft)]">{dash?.event.name}</p>
           </div>
-          <Link href="/staff" className="btn btn-secondary">
-            Check-in desk
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <GuideNavButtons helpSectionId="org-dashboard" />
+            <Link href="/staff" className="btn btn-secondary">
+              Check-in desk
+            </Link>
+          </div>
         </div>
 
         {error && <p className="text-[var(--red)]">{error}</p>}
@@ -1062,9 +1067,12 @@ export default function OrganizerPage() {
           </form>
         </section>
 
-        <section className="panel p-5">
+        <section id="guide-attendees" className="panel scroll-mt-24 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="brand-mark text-2xl text-[var(--red)]">Attendees</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="brand-mark text-2xl text-[var(--red)]">Attendees</h2>
+              <GuideHelpLink sectionId="org-guests" label="Registration management help" />
+            </div>
             <div className="flex gap-2">
               <a className="btn btn-secondary" href="/api/organizer/export?type=attendees">
                 CSV

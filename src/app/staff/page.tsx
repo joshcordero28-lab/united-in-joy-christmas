@@ -2,7 +2,10 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ClientSiteHeader } from "@/components/ClientSiteHeader";
+import { GuideHelpLink } from "@/components/guide/GuideHelpLink";
+import { GuideNavButtons } from "@/components/guide/GuideNavButtons";
 import { SiteFooter } from "@/components/SiteFooter";
 
 type StaffInfo = {
@@ -97,6 +100,7 @@ function playTone(kind: FeedbackKind, enabled: boolean) {
 }
 
 export default function StaffPage() {
+  const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [stationId, setStationId] = useState("");
@@ -194,6 +198,10 @@ export default function StaffPage() {
       stationId: data.stationId,
     });
     if (data.stationId) setStationId(data.stationId);
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//")) {
+      router.replace(next);
+    }
   }
 
   async function logout() {
@@ -371,11 +379,16 @@ export default function StaffPage() {
     <div className="page-shell staff-surface">
       <ClientSiteHeader />
       <div className="mx-auto max-w-lg px-4 py-8">
-        <h1 className="brand-mark text-4xl text-[var(--red)]">Staff check-in</h1>
-        <p className="mt-2 text-[var(--ink-soft)]">
-          Multi-station QR check-in. Camera stays on after each scan. Never shows
-          success until the server confirms.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="brand-mark text-4xl text-[var(--red)]">Staff check-in</h1>
+            <p className="mt-2 text-[var(--ink-soft)]">
+              Multi-station QR check-in. Camera stays on after each scan. Never shows
+              success until the server confirms.
+            </p>
+          </div>
+          {staff ? <GuideNavButtons helpSectionId="staff-getting-started" /> : null}
+        </div>
 
         {!staff ? (
           <form onSubmit={login} className="panel mt-8 space-y-4 p-5">
@@ -474,6 +487,7 @@ export default function StaffPage() {
               <button type="button" className="btn btn-primary flex-1" onClick={toggleScan}>
                 {scanning ? "Stop camera" : "Start continuous QR scan"}
               </button>
+              <GuideHelpLink sectionId="staff-check-in" label="QR scanning help" />
               <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -551,7 +565,10 @@ export default function StaffPage() {
             </form>
 
             <div className="panel space-y-3 p-5">
-              <h2 className="font-extrabold text-[var(--red)]">Find guest · manual check-in</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="font-extrabold text-[var(--red)]">Find guest · manual check-in</h2>
+                <GuideHelpLink sectionId="staff-check-in" label="Manual check-in help" />
+              </div>
               <p className="text-sm text-[var(--ink-soft)]">
                 Search by name or ticket number. Group members check in one at a time.
               </p>
