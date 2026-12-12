@@ -133,13 +133,23 @@ async function main() {
   const pass = (m: string) => results.push(`PASS: ${m}`);
 
   const organizerUser = process.env.ORGANIZER_USERNAME || "organizer";
-  const organizerPass = process.env.ORGANIZER_PASSWORD || "organizer-pass";
+  const organizerPass = process.env.ORGANIZER_PASSWORD;
   const staffUser = process.env.STAFF_USERNAME || "staff";
-  const staffPass = process.env.STAFF_PASSWORD || "staff-pass";
+  const staffPass = process.env.STAFF_PASSWORD;
+  if (!organizerPass || !staffPass) {
+    throw new Error("Set ORGANIZER_PASSWORD and STAFF_PASSWORD before running this script.");
+  }
 
   // Unit: RNG fairness helper + display name + clamp
   {
     assert(publicDisplayName("  Ada Lovelace ") === "Ada Lovelace", "display name");
+    const { publicShuffleLabels } = await import("../src/lib/raffle");
+    const labels = publicShuffleLabels(3);
+    assert(labels.length >= 8, "shuffle uses placeholder labels");
+    assert(
+      labels.every((n) => /^Guest \d+$/.test(n)),
+      "shuffle labels are anonymous placeholders",
+    );
     assert(clampAnimationDurationMs(5000) === 8000, "clamp low");
     assert(clampAnimationDurationMs(20000) === 12000, "clamp high");
     assert(hashEligibleIds(["b", "a"]) === hashEligibleIds(["a", "b"]), "hash order");
@@ -234,6 +244,11 @@ async function main() {
     assert(!/"ticketToken"/i.test(raw), "no ticketToken");
     assert(!/"managerToken"/i.test(raw), "no managerToken");
     assert(!/"votingCredential"/i.test(raw), "no votingCredential");
+    const shuffle = (pub.json.shuffleNames as string[]) || [];
+    assert(
+      shuffle.every((n) => /^Guest \d+$/.test(n)),
+      "public shuffle uses anonymous placeholders, not guest names",
+    );
     pass("public payload sanitization");
   }
 

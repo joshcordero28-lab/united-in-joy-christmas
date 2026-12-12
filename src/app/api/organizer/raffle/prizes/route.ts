@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
-import { validatePrizeImageDataUrl } from "@/lib/raffle";
+import { invalidatePublicRaffleSnapshot, validatePrizeImageDataUrl } from "@/lib/raffle";
 import { RaffleDrawStatus } from "@prisma/client";
 
 const createSchema = z.object({
@@ -76,6 +76,8 @@ export async function POST(request: Request) {
         sortOrder,
       },
     });
+
+    invalidatePublicRaffleSnapshot();
 
     await writeAudit({
       actorId: session.staffId,

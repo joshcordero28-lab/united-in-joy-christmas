@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
-import { validatePrizeImageDataUrl } from "@/lib/raffle";
+import { invalidatePublicRaffleSnapshot, validatePrizeImageDataUrl } from "@/lib/raffle";
 import { RaffleDrawStatus } from "@prisma/client";
 
 type Params = { params: Promise<{ id: string }> };
@@ -75,6 +75,8 @@ export async function PATCH(request: Request, { params }: Params) {
       },
     });
 
+    invalidatePublicRaffleSnapshot();
+
     await writeAudit({
       actorId: session.staffId,
       actorLabel: session.username,
@@ -125,6 +127,7 @@ export async function DELETE(_request: Request, { params }: Params) {
         where: { id },
         data: { isActive: false },
       });
+      invalidatePublicRaffleSnapshot();
       await writeAudit({
         actorId: session.staffId,
         actorLabel: session.username,
@@ -137,6 +140,7 @@ export async function DELETE(_request: Request, { params }: Params) {
     }
 
     await prisma.rafflePrize.delete({ where: { id } });
+    invalidatePublicRaffleSnapshot();
     await writeAudit({
       actorId: session.staffId,
       actorLabel: session.username,

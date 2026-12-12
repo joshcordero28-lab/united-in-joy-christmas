@@ -33,11 +33,20 @@ export function clampCountdownMs(ms: number, totalMs: number): number {
 }
 
 /**
- * Public display name — same as ticket / check-in (fullName).
+ * Winner / confirmed-draw display name (announced on the live screen).
  * Never expose email, phone, tokens, or internal ids on public payloads.
  */
 export function publicDisplayName(fullName: string): string {
   return fullName.trim() || "Guest";
+}
+
+/**
+ * Placeholder labels for the public shuffle animation.
+ * Must not include real guest names — the unauthenticated raffle feed is public.
+ */
+export function publicShuffleLabels(eligibleCount: number): string[] {
+  const n = Math.max(8, Math.min(Math.floor(eligibleCount) || 0, 80));
+  return Array.from({ length: n }, (_, i) => `Guest ${i + 1}`);
 }
 
 export type RaffleVisualPhase =
@@ -220,11 +229,13 @@ export async function ensureDrawRevealedIfDue(
     draw.status === RaffleDrawStatus.ANIMATING &&
     now.getTime() >= draw.revealAt.getTime()
   ) {
-    return db.raffleDraw.update({
+    const updated = await db.raffleDraw.update({
       where: { id: draw.id },
       data: { status: RaffleDrawStatus.REVEALED },
       include: { prize: true },
     });
+    invalidatePublicRaffleSnapshot();
+    return updated;
   }
   return db.raffleDraw.findUnique({
     where: { id: drawId },
@@ -263,9 +274,27 @@ async function toPublicPrize(prize: PrizeRow): Promise<PublicPrizeView> {
   };
 }
 
+const PUBLIC_SNAPSHOT_TTL_MS = 400;
+let publicSnapshotCache: { at: number; snap: PublicRaffleSnapshot } | null = null;
+
+export function invalidatePublicRaffleSnapshot() {
+  publicSnapshotCache = null;
+}
+
 export async function buildPublicSnapshot(
   now: Date = new Date(),
 ): Promise<PublicRaffleSnapshot> {
+  const cachedAt = Date.now();
+  if (
+    publicSnapshotCache &&
+    cachedAt - publicSnapshotCache.at < PUBLIC_SNAPSHOT_TTL_MS
+  ) {
+    return {
+      ...publicSnapshotCache.snap,
+      serverNow: now.toISOString(),
+    };
+  }
+
   await ensureRaffleSettings();
   const settings = await prisma.raffleSettings.findUniqueOrThrow({
     where: { id: RAFFLE_SETTINGS_ID },
@@ -285,7 +314,7 @@ export async function buildPublicSnapshot(
     activeDraw = null;
   }
 
-  const eligible = await listEligibleAttendees();
+  const eligibleCount = (await listEligibleAttendees()).length;
   const previous = await prisma.raffleDraw.findMany({
     where: { status: RaffleDrawStatus.CONFIRMED },
     orderBy: { confirmedAt: "desc" },
@@ -339,11 +368,12 @@ export async function buildPublicSnapshot(
       }
     : null;
 
-  return {
+  const snap: PublicRaffleSnapshot = {
     serverNow: now.toISOString(),
     phase: activeView?.phase ?? "waiting",
-    eligibleCount: eligible.length,
-    shuffleNames: eligible.map((e) => publicDisplayName(e.fullName)),
+    eligibleCount,
+    // Placeholders only — never ship the eligible guest roster to the public feed.
+    shuffleNames: publicShuffleLabels(eligibleCount),
     currentPrize,
     activeDraw: activeView,
     previousWinners: previous.map((d) => ({
@@ -358,6 +388,8 @@ export async function buildPublicSnapshot(
       yearLabel: "2026",
     },
   };
+  publicSnapshotCache = { at: cachedAt, snap };
+  return snap;
 }
 
 export type OrganizerRaffleStats = {
@@ -435,6 +467,7 @@ export async function startDraw(params: {
     include: { prize: true, winnerAttendee: { select: { id: true, fullName: true } } },
   });
   if (existing) {
+    invalidatePublicRaffleSnapshot();
     return { ok: true, draw: existing, replay: true };
   }
 
@@ -553,6 +586,7 @@ export async function startDraw(params: {
       return created;
     });
 
+    invalidatePublicRaffleSnapshot();
     return { ok: true, draw, replay: false };
   } catch (err) {
     const code =
@@ -628,6 +662,7 @@ export async function confirmDraw(params: {
         detail: `winner=${draw.winnerDisplayName}; prizeId=${draw.prizeId}`,
       },
     });
+    invalidatePublicRaffleSnapshot();
     return { ok: true as const, draw: updated, replay: false };
   });
 }
@@ -711,6 +746,7 @@ export async function voidAndRedraw(params: {
     actorLabel: params.actorLabel,
   });
   if (!started.ok) return started;
+  invalidatePublicRaffleSnapshot();
   return { ...started, voidedId: voided.id };
 }
 
@@ -742,6 +778,7 @@ export async function markClaimed(params: {
       detail: `winner=${draw.winnerDisplayName}`,
     },
   });
+  invalidatePublicRaffleSnapshot();
   return { ok: true as const, draw: updated, replay: false };
 }
 
@@ -776,5 +813,6 @@ export async function resetRaffle(params: {
       },
     });
   });
+  invalidatePublicRaffleSnapshot();
   return { ok: true as const };
 }

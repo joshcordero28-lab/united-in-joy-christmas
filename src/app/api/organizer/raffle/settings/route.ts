@@ -8,6 +8,7 @@ import {
   clampAnimationDurationMs,
   clampCountdownMs,
   ensureRaffleSettings,
+  invalidatePublicRaffleSnapshot,
   RAFFLE_SETTINGS_ID,
 } from "@/lib/raffle";
 
@@ -57,6 +58,8 @@ export async function PATCH(request: Request) {
         countdownMs,
       },
     });
+
+    invalidatePublicRaffleSnapshot();
 
     await writeAudit({
       actorId: session.staffId,

@@ -251,6 +251,17 @@ async function main() {
   }
 
   {
+    const mintJar: Jar = new Map();
+    const { res } = await req(`/api/live-voting/${poll.publicId}/vote`, {
+      method: "POST",
+      jar: mintJar,
+      body: JSON.stringify({ choiceId: choiceA.id }),
+    });
+    assert(res.status === 401, `Vote without device cookie rejected: ${res.status}`);
+    pass("Vote requires a device cookie from the voting page");
+  }
+
+  {
     const { res, json } = await req(`/api/live-voting/${poll.publicId}/vote`, {
       method: "POST",
       jar: deviceA,
@@ -390,6 +401,8 @@ async function main() {
       method: "POST",
       jar: orgJar,
     });
+    await req(`/api/live-voting/${vPoll.publicId}/auth`, { jar: phone1 });
+    await req(`/api/live-voting/${vPoll.publicId}/auth`, { jar: phone2 });
 
     const { res: v1 } = await req(`/api/live-voting/${vPoll.publicId}/vote`, {
       method: "POST",
