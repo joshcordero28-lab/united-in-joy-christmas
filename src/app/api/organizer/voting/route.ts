@@ -168,7 +168,13 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
 
-    const current = await getEventConfig();
+    const current = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "EventConfig" WHERE id = 'default' FOR UPDATE`;
+      return tx.eventConfig.findUnique({ where: { id: "default" } });
+    });
+    if (!current) {
+      return NextResponse.json({ error: "Event is not configured." }, { status: 500 });
+    }
     const nextVisibility = parsed.data.visibility ?? current.talentVotingVisibility;
     const nextState = parsed.data.state ?? (current.talentVotingState === "OPEN" ? "OPEN" : "CLOSED");
     let nextResults =

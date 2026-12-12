@@ -286,6 +286,18 @@ export default function OrganizerPage() {
     const id = window.setInterval(() => {
       refreshLive();
       loadStaffAdmin();
+      void fetch("/api/organizer/voting", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data) setVoting(data);
+        })
+        .catch(() => undefined);
+      void fetch("/api/organizer/dashboard", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data) setDash(data);
+        })
+        .catch(() => undefined);
     }, 3000);
     return () => window.clearInterval(id);
   }, [authed, refreshLive, loadStaffAdmin]);

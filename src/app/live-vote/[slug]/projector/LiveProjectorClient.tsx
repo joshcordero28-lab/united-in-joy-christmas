@@ -5,6 +5,7 @@ import { LedQrPanel } from "@/components/LedQrPanel";
 import { LiveCountdown } from "@/components/LiveCountdown";
 import { LiveVoteBars } from "@/components/LiveVoteBars";
 import { projectorQrSvg, projectorVoteDestination } from "@/lib/projector-qr";
+import { clockOffsetMs, type ClockSample } from "@/lib/server-clock";
 
 type Phase = "waiting" | "open" | "closed";
 
@@ -34,18 +35,35 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
   const [voteUrl, setVoteUrl] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [clock, setClock] = useState<ClockSample | null>(null);
+  const snapshotSeq = useRef(0);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
+    const seq = ++snapshotSeq.current;
+    const requestStartedPerf = performance.now();
     const res = await fetch(`/api/live-voting/${encodeURIComponent(slug)}`, {
       cache: "no-store",
     });
+    const responseReceivedPerf = performance.now();
+    const responseReceivedAtMs = Date.now();
+    if (seq !== snapshotSeq.current) return;
     if (res.status === 404) {
       setNotFound(true);
       return;
     }
     if (!res.ok) return;
-    setSnapshot((await res.json()) as Snapshot);
+    const data = (await res.json()) as Snapshot;
+    if (seq !== snapshotSeq.current) return;
+    setClock(
+      clockOffsetMs({
+        serverNowMs: new Date(data.serverNow).getTime(),
+        requestStartedPerf,
+        responseReceivedPerf,
+        responseReceivedAtMs,
+      }),
+    );
+    setSnapshot(data);
     setNotFound(false);
   }, [slug]);
 
@@ -74,7 +92,11 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
 
     function schedule() {
       timer = setTimeout(async () => {
-        await refresh();
+        try {
+          await refresh();
+        } catch {
+          // Keep polling after a dropped request so reconnect can recover.
+        }
         if (!cancelled) schedule();
       }, interval);
     }
@@ -84,6 +106,26 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
       if (timer) clearTimeout(timer);
     };
   }, [snapshot?.phase, notFound, refresh]);
+
+  useEffect(() => {
+    const resync = () => {
+      if (document.visibilityState === "hidden") return;
+      void refresh();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") resync();
+    };
+    window.addEventListener("online", resync);
+    window.addEventListener("pageshow", resync);
+    window.addEventListener("focus", resync);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", resync);
+      window.removeEventListener("pageshow", resync);
+      window.removeEventListener("focus", resync);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refresh]);
 
   useEffect(() => {
     function onFs() {
@@ -160,10 +202,12 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
                   serverNow={snapshot.serverNow}
                   closesAt={snapshot.closesAt}
                   remainingMs={snapshot.remainingMs}
+                  clock={clock}
                   className={`brand-mark tabular-nums text-[var(--gold-bright)] ${
                     manyChoices ? "led-countdown-compact" : "led-countdown"
                   }`}
                   onExpire={() => void refresh()}
+                  onResync={() => void refresh()}
                 />
               </div>
               <LiveVoteBars choices={snapshot.choices} large led />

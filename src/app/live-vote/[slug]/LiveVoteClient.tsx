@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ClientSiteHeader } from "@/components/ClientSiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { LiveCountdown } from "@/components/LiveCountdown";
+import { clockOffsetMs, type ClockSample } from "@/lib/server-clock";
 
 type Phase = "waiting" | "open" | "closed";
 
@@ -47,17 +48,36 @@ export function LiveVoteClient({ slug }: { slug: string }) {
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [clock, setClock] = useState<ClockSample | null>(null);
+  const snapshotSeq = useRef(0);
 
   const refreshSnapshot = useCallback(async () => {
+    const seq = ++snapshotSeq.current;
+    const requestStartedPerf = performance.now();
     const res = await fetch(`/api/live-voting/${encodeURIComponent(slug)}`, {
       cache: "no-store",
     });
+    const responseReceivedPerf = performance.now();
+    const responseReceivedAtMs = Date.now();
+    if (seq !== snapshotSeq.current) return;
     if (res.status === 404) {
       setNotFound(true);
       return;
     }
     if (!res.ok) return;
     const data = (await res.json()) as Snapshot;
+    if (seq !== snapshotSeq.current) return;
+    if (data.publicId && data.publicId !== slug && slug !== data.publicId) {
+      // Slug may be the internal id; the snapshot publicId is the poll key.
+    }
+    setClock(
+      clockOffsetMs({
+        serverNowMs: new Date(data.serverNow).getTime(),
+        requestStartedPerf,
+        responseReceivedPerf,
+        responseReceivedAtMs,
+      }),
+    );
     setSnapshot(data);
     setNotFound(false);
   }, [slug]);
@@ -94,7 +114,11 @@ export function LiveVoteClient({ slug }: { slug: string }) {
     function schedule() {
       timer = setTimeout(async () => {
         if (document.visibilityState === "visible") {
-          await refreshSnapshot();
+          try {
+            await refreshSnapshot();
+          } catch {
+            // Keep polling after a dropped request so reconnect can recover.
+          }
         }
         if (!cancelled) schedule();
       }, interval);
@@ -107,9 +131,30 @@ export function LiveVoteClient({ slug }: { slug: string }) {
     };
   }, [snapshot?.phase, snapshot?.serverNow, notFound, refreshSnapshot]);
 
+  useEffect(() => {
+    const resync = () => {
+      if (document.visibilityState === "hidden") return;
+      void refreshSnapshot();
+      void refreshMe();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") resync();
+    };
+    window.addEventListener("online", resync);
+    window.addEventListener("pageshow", resync);
+    window.addEventListener("focus", resync);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", resync);
+      window.removeEventListener("pageshow", resync);
+      window.removeEventListener("focus", resync);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refreshSnapshot, refreshMe]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!selected) return;
+    if (!selected || submitting) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -134,6 +179,8 @@ export function LiveVoteClient({ slug }: { slug: string }) {
         myVote: { choiceId: selected, createdAt: new Date().toISOString() },
       }));
       await refreshSnapshot();
+    } catch {
+      setError("Vote failed. Check the connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -188,8 +235,10 @@ export function LiveVoteClient({ slug }: { slug: string }) {
                 serverNow={snapshot.serverNow}
                 closesAt={snapshot.closesAt}
                 remainingMs={snapshot.remainingMs}
+                clock={clock}
                 className="brand-mark text-3xl tabular-nums text-[var(--red)]"
                 onExpire={() => void refreshSnapshot()}
+                onResync={() => void refreshSnapshot()}
               />
             </div>
 

@@ -43,6 +43,7 @@ export function VoteClient({
   const [scanning, setScanning] = useState(false);
   const html5Ref = useRef<{ stop: () => Promise<void> } | null>(null);
   const readerId = useRef(`vote-qr-${Math.random().toString(36).slice(2, 9)}`);
+  const casting = useRef(false);
 
   useEffect(() => {
     setTicketToken(localStorage.getItem("uilc_ticket_token") || "");
@@ -54,6 +55,31 @@ export function VoteClient({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only session restore
   }, []);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "hidden") return;
+      void refresh();
+    };
+    const id = window.setInterval(refreshIfVisible, 2000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshIfVisible();
+    };
+    window.addEventListener("online", refreshIfVisible);
+    window.addEventListener("pageshow", refreshIfVisible);
+    window.addEventListener("focus", refreshIfVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("online", refreshIfVisible);
+      window.removeEventListener("pageshow", refreshIfVisible);
+      window.removeEventListener("focus", refreshIfVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // refresh is recreated each render; the interval only needs the logged-in flag.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loggedIn]);
 
   async function refresh() {
     const res = await fetch("/api/vote");
@@ -184,32 +210,45 @@ export function VoteClient({
   }
 
   async function cast(groupId: string) {
+    if (casting.current) return;
+    casting.current = true;
     setError(null);
     setMessage(null);
-    if (
-      !window.confirm(
-        "Submit this vote? Submitted votes are final and cannot be changed.",
-      )
-    ) {
-      return;
-    }
-    const res = await fetch("/api/vote", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupId }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      if (res.status === 409) {
-        setError("Vote Already Submitted — this attendee’s vote is used.");
+    try {
+      if (
+        !window.confirm(
+          "Submit this vote? Submitted votes are final and cannot be changed.",
+        )
+      ) {
+        return;
+      }
+      let res: Response;
+      try {
+        res = await fetch("/api/vote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ groupId }),
+        });
+      } catch {
+        setError("Vote failed. Check the connection and try again.");
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 409) {
+          setError("Vote Already Submitted — this attendee’s vote is used.");
+          await refresh();
+          return;
+        }
+        setError(data.error || "Vote failed.");
         await refresh();
         return;
       }
-      setError(data.error || "Vote failed.");
-      return;
+      setMessage("Your vote is locked in. Thank you!");
+      await refresh();
+    } finally {
+      casting.current = false;
     }
-    setMessage("Your vote is locked in. Thank you!");
-    await refresh();
   }
 
   const open = state?.open ?? initiallyOpen;

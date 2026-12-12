@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  estimatedServerNowMs,
+  remainingUntilDeadlineMs,
+  wallClockDrifted,
+  type ClockSample,
+} from "@/lib/server-clock";
 
 type Props = {
   /** ISO server clock from the latest snapshot. */
@@ -9,48 +15,84 @@ type Props = {
   closesAt: string | null;
   /** Remaining ms reported by the server for the same snapshot. */
   remainingMs: number;
+  /** Clock sample measured when this snapshot arrived. */
+  clock?: ClockSample | null;
   className?: string;
-  /** Called once when local remaining hits zero (server may already be closed). */
+  /** Called once when remaining hits zero (server may already be closed). */
   onExpire?: () => void;
+  /** Called when the wall clock jumps away from the monotonic clock. */
+  onResync?: () => void;
 };
 
 /**
- * Countdown anchored to server timestamps.
- * Refresh/reconnect never restarts the timer — we recompute from closesAt - serverNow,
- * then tick locally until the next snapshot arrives.
+ * Countdown from the server deadline.
+ * Each tick recomputes deadline - estimated server time.
+ * A parent re-render does not restart the remaining time.
  */
 export function LiveCountdown({
   serverNow,
   closesAt,
   remainingMs,
+  clock,
   className,
   onExpire,
+  onResync,
 }: Props) {
   const [displayMs, setDisplayMs] = useState(() => Math.max(0, remainingMs));
+  const expireRef = useRef(onExpire);
+  const resyncRef = useRef(onResync);
+  expireRef.current = onExpire;
+  resyncRef.current = onResync;
 
   useEffect(() => {
-    const serverRemaining = closesAt
-      ? Math.max(0, new Date(closesAt).getTime() - new Date(serverNow).getTime())
-      : Math.max(0, remainingMs);
-    setDisplayMs(serverRemaining);
+    const closesAtMs = closesAt ? new Date(closesAt).getTime() : null;
+    const sample: ClockSample = clock ?? {
+      offsetMs: new Date(serverNow).getTime() - Date.now(),
+      receivedAtMs: Date.now(),
+      receivedPerf: typeof performance !== "undefined" ? performance.now() : 0,
+      rttMs: 0,
+    };
 
-    if (serverRemaining <= 0) {
-      onExpire?.();
-      return;
-    }
-
-    const started = Date.now();
-    const timer = setInterval(() => {
-      const next = Math.max(0, serverRemaining - (Date.now() - started));
-      setDisplayMs(next);
-      if (next <= 0) {
-        clearInterval(timer);
-        onExpire?.();
+    let expired = false;
+    let resyncSent = false;
+    const readRemaining = () => {
+      const perfNow = typeof performance !== "undefined" ? performance.now() : 0;
+      if (!resyncSent && wallClockDrifted(sample, Date.now(), perfNow)) {
+        resyncSent = true;
+        resyncRef.current?.();
       }
-    }, 250);
+      const serverNowMs = estimatedServerNowMs(sample, perfNow);
+      if (closesAtMs != null) return remainingUntilDeadlineMs(closesAtMs, serverNowMs);
+      // No deadline: fall back to the server remaining, reduced by monotonic elapsed time.
+      const elapsed = Math.max(0, perfNow - sample.receivedPerf);
+      return Math.max(0, remainingMs - elapsed);
+    };
 
-    return () => clearInterval(timer);
-  }, [serverNow, closesAt, remainingMs, onExpire]);
+    const tick = () => {
+      const next = readRemaining();
+      setDisplayMs(next);
+      if (next <= 0 && !expired) {
+        expired = true;
+        expireRef.current?.();
+      }
+    };
+
+    tick();
+    const timer = window.setInterval(tick, 250);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", tick);
+    window.addEventListener("focus", tick);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", tick);
+      window.removeEventListener("focus", tick);
+    };
+  }, [serverNow, closesAt, remainingMs, clock]);
 
   const totalSec = Math.ceil(displayMs / 1000);
   const minutes = Math.floor(totalSec / 60);
@@ -58,7 +100,7 @@ export function LiveCountdown({
   const label = `${minutes}:${seconds.toString().padStart(2, "0")}`;
 
   return (
-    <span className={className} aria-live="polite" aria-atomic="true">
+    <span className={className} aria-live="polite" aria-atomic="true" data-remaining-ms={Math.round(displayMs)}>
       {label}
     </span>
   );

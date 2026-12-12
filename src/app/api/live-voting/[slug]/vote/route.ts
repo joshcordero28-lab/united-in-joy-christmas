@@ -12,6 +12,7 @@ import { ensureLiveDeviceToken } from "@/lib/live-device-session";
 import {
   deriveLivePollPhase,
   ensureLivePollClosedIfExpiredByPublicId,
+  lockLivePollRow,
 } from "@/lib/live-voting";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -85,6 +86,7 @@ export async function POST(request: Request, { params }: Params) {
 
     try {
       const result = await prisma.$transaction(async (tx) => {
+        await lockLivePollRow(tx, poll.id);
         const fresh = await tx.livePoll.findUnique({
           where: { id: poll.id },
           include: {
@@ -101,8 +103,8 @@ export async function POST(request: Request, { params }: Params) {
           fresh.closesAt &&
           txNow.getTime() >= fresh.closesAt.getTime()
         ) {
-          await tx.livePoll.update({
-            where: { id: fresh.id },
+          await tx.livePoll.updateMany({
+            where: { id: fresh.id, status: LivePollStatus.OPEN },
             data: { status: LivePollStatus.CLOSED },
           });
           return { status: 403 as const, error: "Voting closed." };
@@ -111,6 +113,10 @@ export async function POST(request: Request, { params }: Params) {
           return { status: 403 as const, error: "Voting closed." };
         }
         if (deriveLivePollPhase(fresh, txNow) !== "open") {
+          return { status: 403 as const, error: "Voting closed." };
+        }
+        // Deadline is authoritative even if a reader has not flipped status yet.
+        if (fresh.closesAt && txNow.getTime() >= fresh.closesAt.getTime()) {
           return { status: 403 as const, error: "Voting closed." };
         }
 
