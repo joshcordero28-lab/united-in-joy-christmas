@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCapacitySnapshot } from "@/lib/capacity";
+import { publicGuestDisplay } from "@/lib/guest-display";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { PUBLIC_GUESTS_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
 
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
         { status: 429, headers: { "Retry-After": String(limited.retryAfterSeconds) } },
       );
     }
-    const snapshot = await getCapacitySnapshot();
+    const snapshot = publicGuestDisplay(await getCapacitySnapshot());
     return NextResponse.json(
       {
         count: snapshot.count,
