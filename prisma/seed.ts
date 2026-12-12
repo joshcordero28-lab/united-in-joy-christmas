@@ -33,7 +33,7 @@ async function main() {
       name: "United in Joy Christmas 2026",
       dateLabel: "December 13, 2026",
       venueLabel: "[VENUE — TBD]",
-      capacity: 120,
+      capacity: 300,
       registrationOpen: true,
       requireApproval: false,
       votingEnabledAfterCheckIn: true,
@@ -42,7 +42,8 @@ async function main() {
     update: {
       name: "United in Joy Christmas 2026",
       dateLabel: "December 13, 2026",
-      capacity: 120,
+      // Do not reset capacity here. A re-seed must not undo an organizer value
+      // or the event raise from 120 to 300.
     },
   });
 

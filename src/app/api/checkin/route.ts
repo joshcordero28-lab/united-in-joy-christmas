@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     }
 
     const ip = clientIp(request);
-    const limited = await rateLimit(`checkin:${session.staffId}:${ip}`, 120, 60_000);
+    const limited = await rateLimit(`checkin:${session.staffId}:${ip}`, 450, 60_000);
     if (!limited.ok) {
       return NextResponse.json({ error: "Rate limit exceeded." }, { status: 429 });
     }

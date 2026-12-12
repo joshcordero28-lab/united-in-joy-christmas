@@ -5,6 +5,8 @@ import { getEventConfig } from "@/lib/event";
 import { attendeeIsEligible } from "@/lib/vote-entitlements";
 import { ensureLiveDeviceToken } from "@/lib/live-device-session";
 import { ensureLivePollClosedIfExpiredByPublicId } from "@/lib/live-voting";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { LIVE_AUTH_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -12,8 +14,20 @@ type Params = { params: Promise<{ slug: string }> };
  * Ensure the live-device cookie exists and report whether this browser / verified
  * session has already voted. No Private Guest Code — QR/link is enough.
  */
-export async function GET(_request: Request, { params }: Params) {
+export async function GET(request: Request, { params }: Params) {
   try {
+    const limited = await rateLimit(
+      `live-auth:${clientIp(request)}`,
+      LIVE_AUTH_PER_MIN,
+      RATE_WINDOW_MS,
+    );
+    if (!limited.ok) {
+      return NextResponse.json(
+        { error: "Too many attempts." },
+        { status: 429, headers: { "Retry-After": String(limited.retryAfterSeconds) } },
+      );
+    }
+
     const { slug } = await params;
     const poll = await ensureLivePollClosedIfExpiredByPublicId(slug);
     if (!poll) {

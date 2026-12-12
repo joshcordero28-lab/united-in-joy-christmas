@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -7,6 +8,12 @@ import { getEventConfig } from "@/lib/event";
 import { isAudienceChoiceEnabled } from "@/lib/feature-flags";
 import { getPublicVotingGate } from "@/lib/voting-public";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import {
+  RATE_WINDOW_MS,
+  VOTER_LOGIN_FAIL_LIMIT,
+  VOTER_LOGIN_FAIL_WINDOW_MS,
+  VOTER_LOGIN_PER_MIN,
+} from "@/lib/event-limits";
 import { isBookingRefInput, normalizeTicketNumber } from "@/lib/booking-ref";
 import { extractManagerToken, parseAppTicketCredential } from "@/lib/tickets";
 
@@ -24,6 +31,29 @@ const schema = z.object({
 
 const INVALID = "Invalid private guest code or ticket.";
 
+function loginTargetKey(raw: string): string {
+  const digest = createHash("sha256").update(raw.trim()).digest("hex");
+  return `voter-login-fail:${digest}`;
+}
+
+async function loginTargetLocked(raw: string): Promise<boolean> {
+  const row = await prisma.rateLimitBucket.findUnique({
+    where: { id: loginTargetKey(raw) },
+  });
+  if (!row) return false;
+  if (Date.now() - row.windowStart.getTime() >= VOTER_LOGIN_FAIL_WINDOW_MS) return false;
+  return row.count >= VOTER_LOGIN_FAIL_LIMIT;
+}
+
+async function noteLoginFailure(raw: string) {
+  await rateLimit(loginTargetKey(raw), VOTER_LOGIN_FAIL_LIMIT, VOTER_LOGIN_FAIL_WINDOW_MS);
+}
+
+async function invalidLogin(raw: string, body: Record<string, unknown>, status = 401) {
+  await noteLoginFailure(raw);
+  return NextResponse.json(body, { status });
+}
+
 export async function POST(request: Request) {
   try {
     // Audience Choice ballot login is gated by reveal when the feature is on.
@@ -37,7 +67,7 @@ export async function POST(request: Request) {
     }
 
     const ip = clientIp(request);
-    const limited = await rateLimit(`voter-login:${ip}`, 15, 60_000);
+    const limited = await rateLimit(`voter-login:${ip}`, VOTER_LOGIN_PER_MIN, RATE_WINDOW_MS);
     if (!limited.ok) {
       return NextResponse.json({ error: "Too many attempts." }, { status: 429 });
     }
@@ -57,25 +87,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Enter your Private Guest Code or ticket." }, { status: 400 });
     }
 
+    if (await loginTargetLocked(raw)) {
+      return NextResponse.json({ error: "Too many attempts." }, { status: 429 });
+    }
+
     // Public sequential refs are not private guest codes.
     if (isBookingRefInput(raw)) {
-      return NextResponse.json({ error: INVALID }, { status: 401 });
+      return invalidLogin(raw, { error: INVALID });
     }
 
     const ticketNumber = normalizeTicketNumber(raw);
     if (ticketNumber) {
       if (voteCode.length < 4) {
-        return NextResponse.json(
-          {
-            error:
-              "A ticket number needs your voting code. Prefer your Private Guest Code or ticket link.",
-            code: "needs_voting_code",
-          },
-          { status: 401 },
-        );
+        return invalidLogin(raw, {
+          error:
+            "A ticket number needs your voting code. Prefer your Private Guest Code or ticket link.",
+          code: "needs_voting_code",
+        });
       }
       const byNumber = await prisma.attendee.findUnique({ where: { ticketNumber } });
-      return finishLogin(byNumber, voteCode, { requireVoteCode: true });
+      return finishLogin(raw, byNumber, voteCode, { requireVoteCode: true });
     }
 
     // Individual opaque ticket token / link (Private Guest Code for one attendee).
@@ -85,7 +116,7 @@ export async function POST(request: Request) {
       if (byToken && byToken.status !== "REMOVED") {
         // Opaque ticket token is a bearer secret — voting code optional.
         // If provided, it must match (shared validation with QR/link path).
-        return finishLogin(byToken, voteCode, { requireVoteCode: false });
+        return finishLogin(raw, byToken, voteCode, { requireVoteCode: false });
       }
     }
 
@@ -110,7 +141,7 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ error: INVALID }, { status: 401 });
+    return invalidLogin(raw, { error: INVALID });
   } catch (err) {
     console.error("voter login failed", err);
     return NextResponse.json({ error: "Login failed." }, { status: 500 });
@@ -118,6 +149,7 @@ export async function POST(request: Request) {
 }
 
 async function finishLogin(
+  raw: string,
   attendee: {
     id: string;
     fullName: string;
@@ -131,7 +163,7 @@ async function finishLogin(
   opts: { requireVoteCode: boolean },
 ) {
   if (!attendee || attendee.status !== "ISSUED") {
-    return NextResponse.json({ error: INVALID }, { status: 401 });
+    return invalidLogin(raw, { error: INVALID });
   }
 
   const event = await getEventConfig();
@@ -144,11 +176,11 @@ async function finishLogin(
 
   if (opts.requireVoteCode || voteCode.length >= 4) {
     if (voteCode.length < 4) {
-      return NextResponse.json({ error: "Invalid voting code." }, { status: 401 });
+      return invalidLogin(raw, { error: "Invalid voting code." });
     }
     const ok = await verifyVotingCredential(voteCode, attendee.votingCredentialHash);
     if (!ok) {
-      return NextResponse.json({ error: "Invalid voting code." }, { status: 401 });
+      return invalidLogin(raw, { error: "Invalid voting code." });
     }
   }
 

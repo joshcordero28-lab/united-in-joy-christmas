@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildPublicSnapshot } from "@/lib/raffle";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { rafflePublicLimit } from "@/lib/event-limits";
 
 /**
  * Public raffle snapshot for projector + guest phones.
@@ -9,14 +10,9 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 export async function GET(request: Request) {
   try {
     const ip = clientIp(request);
-    // Per-IP budget sized for short-poll (~1–2s). Distinct viewers have distinct IPs
-    // in production; same-IP load tests may raise RAFFLE_PUBLIC_RATE_LIMIT.
-    const limit = Number(process.env.RAFFLE_PUBLIC_RATE_LIMIT || 180);
-    const limited = await rateLimit(
-      `raffle-public:${ip}`,
-      Number.isFinite(limit) && limit > 0 ? limit : 180,
-      60_000,
-    );
+    // Default covers 300 viewers on one IP at the 800ms active poll, plus 50%
+    // headroom. RAFFLE_PUBLIC_RATE_LIMIT can still raise or lower the budget.
+    const limited = await rateLimit(`raffle-public:${ip}`, rafflePublicLimit(), 60_000);
     if (!limited.ok) {
       return NextResponse.json(
         { error: "Too many requests." },

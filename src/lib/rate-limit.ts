@@ -22,6 +22,16 @@ export async function rateLimit(
 
   try {
     return await prisma.$transaction(async (tx) => {
+      // Create the row before locking. FOR UPDATE cannot lock a missing key,
+      // so a first burst could otherwise overshoot the configured limit.
+      // ON CONFLICT avoids the unique-violation that Prisma upsert can raise
+      // when many requests create the same bucket at once.
+      await tx.$executeRaw`
+        INSERT INTO "RateLimitBucket" (id, count, "windowStart", "updatedAt")
+        VALUES (${key}, 0, ${now}, ${now})
+        ON CONFLICT (id) DO NOTHING
+      `;
+
       const existing = await tx.$queryRaw<BucketRow[]>`
         SELECT id, count, "windowStart"
         FROM "RateLimitBucket"
@@ -78,6 +88,12 @@ export async function rateLimitConsume(
   const now = new Date();
   try {
     return await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        INSERT INTO "RateLimitBucket" (id, count, "windowStart", "updatedAt")
+        VALUES (${key}, 0, ${now}, ${now})
+        ON CONFLICT (id) DO NOTHING
+      `;
+
       const existing = await tx.$queryRaw<BucketRow[]>`
         SELECT id, count, "windowStart"
         FROM "RateLimitBucket"

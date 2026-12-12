@@ -70,14 +70,14 @@ function resolveNames(data: z.infer<typeof schema>): {
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
-    const limited = await rateLimit(`register:${ip}`, 5, 60_000);
+    const limited = await rateLimit(`register:${ip}`, 450, 60_000);
     if (!limited.ok) {
       return NextResponse.json(
         { error: "Too many registration attempts. Please wait and try again." },
         { status: 429, headers: { "Retry-After": String(limited.retryAfterSeconds) } },
       );
     }
-    const daily = await rateLimit(`register-day:${ip}`, 12, 24 * 60 * 60 * 1000);
+    const daily = await rateLimit(`register-day:${ip}`, 450, 24 * 60 * 60 * 1000);
     if (!daily.ok) {
       return NextResponse.json(
         { error: "Daily registration limit reached for this network. Try again tomorrow." },
@@ -153,7 +153,7 @@ export async function POST(request: Request) {
     const seats = await rateLimitConsume(
       `register-seats:${ip}`,
       attendeeNames.length,
-      24,
+      450,
       24 * 60 * 60 * 1000,
     );
     if (!seats.ok) {

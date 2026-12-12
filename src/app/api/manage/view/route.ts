@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { MANAGE_VIEW_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
 import { buildPartyDashboard } from "@/lib/party-dashboard";
 
 const schema = z.object({
@@ -11,7 +12,7 @@ const schema = z.object({
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
-    const limited = await rateLimit(`manage-view:${ip}`, 30, 60_000);
+    const limited = await rateLimit(`manage-view:${ip}`, MANAGE_VIEW_PER_MIN, RATE_WINDOW_MS);
     if (!limited.ok) {
       return NextResponse.json({ error: "Too many attempts." }, { status: 429 });
     }
