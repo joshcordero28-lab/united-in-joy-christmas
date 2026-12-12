@@ -9,6 +9,7 @@ import { HeroFeaturedVideo } from "@/components/HeroFeaturedVideo";
 import { GuestCounter } from "@/components/GuestCounter";
 import { getCapacitySnapshot } from "@/lib/capacity";
 import { getEventConfig } from "@/lib/event";
+import { publicGuestDisplay } from "@/lib/guest-display";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function HomePage() {
             the Christmas Group Talent Show.
           </p>
           <HomeHeroCtas />
-          <GuestCounter initial={guests} />
+          <GuestCounter initial={publicGuestDisplay(guests)} />
           <p className="mt-8 text-sm text-[var(--cream)]/70">
             {event.dateLabel} · {event.venueLabel}
           </p>
