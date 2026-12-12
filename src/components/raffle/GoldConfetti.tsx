@@ -20,7 +20,14 @@ const COLORS = ["#e8b923", "#ffd54a", "#f3d978", "#fff8e7", "#b20000", "#165b33"
 /**
  * Lightweight canvas confetti / fireworks — no extra dependency.
  */
-export function GoldConfetti({ active }: { active: boolean }) {
+export function GoldConfetti({
+  active,
+  maxXRatio = 1,
+}: {
+  active: boolean;
+  /** Keep bursts on the content side so the QR stays readable. */
+  maxXRatio?: number;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const particlesRef = useRef<Particle[]>([]);
   const rafRef = useRef<number>(0);
@@ -59,9 +66,10 @@ export function GoldConfetti({ active }: { active: boolean }) {
     }
 
     if (active) {
-      burst(canvas.width * 0.5, canvas.height * 0.35, 80);
-      burst(canvas.width * 0.25, canvas.height * 0.45, 40);
-      burst(canvas.width * 0.75, canvas.height * 0.45, 40);
+      const span = Math.min(1, Math.max(0.2, maxXRatio));
+      burst(canvas.width * span * 0.5, canvas.height * 0.35, 80);
+      burst(canvas.width * span * 0.25, canvas.height * 0.45, 40);
+      burst(canvas.width * span * 0.75, canvas.height * 0.45, 40);
     }
 
     let lastBurst = performance.now();
@@ -72,7 +80,7 @@ export function GoldConfetti({ active }: { active: boolean }) {
 
       if (active && now - lastBurst > 900) {
         burst(
-          canvas.width * (0.2 + Math.random() * 0.6),
+          canvas.width * Math.min(1, Math.max(0.2, maxXRatio)) * (0.15 + Math.random() * 0.7),
           canvas.height * (0.15 + Math.random() * 0.25),
           28,
         );
@@ -87,6 +95,7 @@ export function GoldConfetti({ active }: { active: boolean }) {
         p.rot += p.vr;
         p.life -= 0.008;
         if (p.life <= 0 || p.y > canvas.height + 40) continue;
+        if (p.x > canvas.width * Math.min(1, Math.max(0.2, maxXRatio))) continue;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
@@ -106,7 +115,7 @@ export function GoldConfetti({ active }: { active: boolean }) {
       cancelAnimationFrame(rafRef.current);
       particlesRef.current = [];
     };
-  }, [active]);
+  }, [active, maxXRatio]);
 
   if (!active) return null;
 

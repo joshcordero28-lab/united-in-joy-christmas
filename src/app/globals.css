@@ -604,6 +604,260 @@ a {
   }
 }
 
+/* LED / projector presentation: voting + live raffle.
+   Split layout keeps the QR on the right at hall sizes and stacks on narrow screens. */
+.led-stage {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.led-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: clamp(0.5rem, 1.2vw, 1.5rem);
+  padding: clamp(0.6rem, 1.6vh, 1.4rem) clamp(0.9rem, 2.2vw, 2.4rem) 0;
+}
+
+.led-kicker {
+  font-size: clamp(0.72rem, 1.15vw, 1.35rem);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.led-title {
+  margin-top: 0.15em;
+  font-size: clamp(1.6rem, 3.6vw, 6.8rem);
+  line-height: 1.05;
+}
+
+.led-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.led-controls button {
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.25);
+  padding: 0.35rem 0.8rem;
+  font-size: clamp(0.7rem, 0.9vw, 1rem);
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.led-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40%;
+  align-items: stretch;
+  gap: clamp(0.6rem, 1.4vw, 1.8rem);
+  padding: clamp(0.4rem, 1.2vh, 1.2rem) clamp(0.9rem, 2.2vw, 2.4rem) clamp(0.6rem, 1.6vh, 1.4rem);
+  position: relative;
+  z-index: 50;
+}
+
+.led-main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.led-qr-panel,
+.led-closed-panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: relative;
+  z-index: 45;
+  contain: layout paint;
+}
+
+.led-qr-heading {
+  font-family: var(--font-display), Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-size: clamp(1.35rem, 2.8vw, 5.2rem);
+  line-height: 1.05;
+  color: var(--gold-bright);
+  text-transform: uppercase;
+}
+
+.led-qr {
+  margin-top: clamp(0.4rem, 1.4vh, 1.1rem);
+  width: min(100%, 68vh, 34vw);
+  aspect-ratio: 1 / 1;
+  background: #ffffff;
+  border-radius: clamp(0.4rem, 0.8vw, 1rem);
+  box-shadow: 0 0 0 0.35rem #ffffff, 0 12px 40px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.led-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.led-qr-placeholder {
+  background: #ffffff;
+}
+
+.led-qr-hint {
+  margin-top: clamp(0.35rem, 1.2vh, 0.9rem);
+  max-width: 22ch;
+  font-size: clamp(0.95rem, 1.45vw, 1.8rem);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--cream);
+}
+
+.led-closed-panel .led-qr-heading {
+  font-size: clamp(2.2rem, 4.2vw, 7.2rem);
+  color: var(--gold-bright);
+}
+
+.led-status {
+  font-size: clamp(1.6rem, 3.4vw, 5.6rem);
+  line-height: 1.1;
+  color: var(--gold-soft);
+}
+
+.led-countdown-label {
+  font-size: clamp(0.85rem, 1.2vw, 1.4rem);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.led-countdown {
+  font-size: clamp(2.4rem, 7vw, 11rem) !important;
+  line-height: 0.95;
+}
+
+.led-vote-count {
+  margin-top: clamp(0.5rem, 1.4vh, 1.2rem);
+  font-size: clamp(0.95rem, 1.3vw, 1.6rem);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.led-stage .led-bars {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.35rem, 1.1vh, 1rem);
+}
+
+.led-stage .led-bars li span {
+  font-size: clamp(1.05rem, 2vw, 3.4rem);
+}
+
+.led-stage .led-bars .led-bar-track {
+  height: clamp(0.55rem, 1.5vh, 1.35rem);
+}
+
+.led-result {
+  font-size: clamp(1.6rem, 3.4vw, 5.8rem);
+  color: var(--gold-bright);
+}
+
+.led-raffle-copy {
+  font-size: clamp(1rem, 1.5vw, 1.8rem);
+  line-height: 1.3;
+  color: rgba(250, 247, 242, 0.9);
+  max-width: 28ch;
+}
+
+.led-stage .raffle-countdown-digit {
+  font-size: clamp(4rem, 14vh, 14rem);
+}
+
+.led-stage .raffle-shuffle-name {
+  font-size: clamp(1.5rem, 3.6vw, 5.6rem);
+}
+
+.led-stage .raffle-waiting .script-mark {
+  font-size: clamp(2rem, 4.2vw, 6.4rem);
+}
+
+.led-stage .raffle-prize-banner {
+  margin-bottom: clamp(0.4rem, 1.2vh, 1rem);
+}
+
+.led-stage .raffle-congrats .brand-mark {
+  font-size: clamp(1.8rem, 4vw, 6.4rem);
+}
+
+.led-stage .raffle-congrats p {
+  font-size: clamp(0.95rem, 1.6vw, 2.4rem);
+}
+
+.led-stage .raffle-prize-image-lg {
+  width: min(18vh, 28vw);
+  height: min(18vh, 28vw);
+}
+
+.led-winners {
+  margin-top: clamp(0.4rem, 1.2vh, 1rem);
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding-top: clamp(0.35rem, 1vh, 0.8rem);
+  max-height: 22vh;
+  overflow: hidden;
+}
+
+.led-winners li {
+  font-size: clamp(0.8rem, 1.05vw, 1.25rem);
+}
+
+/* Decorations stay on the content side and stay quiet next to the QR. */
+.led-stage .sparkle {
+  opacity: 0.45;
+}
+
+.led-stage .raffle-bulb {
+  width: 0.45rem;
+  height: 0.45rem;
+  box-shadow: 0 0 6px currentColor;
+  opacity: 0.7;
+}
+
+@media (max-width: 900px) {
+  .led-stage {
+    height: auto;
+    max-height: none;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .led-split {
+    grid-template-columns: 1fr;
+  }
+
+  .led-qr {
+    width: min(78vw, 420px);
+  }
+
+  .led-main {
+    overflow: visible;
+  }
+}
+
 @media print {
   body {
     background: white !important;

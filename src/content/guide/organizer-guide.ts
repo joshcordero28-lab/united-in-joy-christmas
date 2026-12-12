@@ -271,7 +271,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           title: "Projector",
-          body: "Open projector shows live tallies for the room display.",
+          body: "Open projector shows live tallies for the room display. On the projector, a large SCAN TO VOTE QR sits on the right while voting is waiting or open. When voting closes, that QR is replaced with Voting Closed. The QR is the same guest vote link as Links & QR.",
         },
         {
           title: "Duplicate-vote prevention",
@@ -344,7 +344,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           title: "Public screen & QR",
-          body: "Copy the public link or Save QR for /raffle/live. Open presentation on the projector/LED. Guests need no login and no Private Guest Code.",
+          body: "Copy the public link or Save QR for /raffle/live. Open presentation on the projector/LED. The presentation screen shows the same raffle QR on the right for the whole draw. Guests need no login and no Private Guest Code.",
         },
         {
           title: "Start draw",
