@@ -287,7 +287,7 @@ async function main() {
     const page = await ctx.newPage();
     await page.goto(`${BASE}${projectorPath}`, { waitUntil: "domcontentloaded" });
     await page.getByTestId("voting-closed").waitFor({ timeout: 15_000 });
-    await page.getByText("Voting Closed").waitFor();
+    await page.getByTestId("voting-closed").getByText("Voting Closed").waitFor();
     assert((await page.locator("[data-testid='led-qr']").count()) === 0, "closed state still shows a QR");
     const over = await overflow(page);
     assert(over.x <= 1 && over.y <= 1, `closed overflow ${size.w}`);
@@ -306,7 +306,7 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h } });
     const page = await ctx.newPage();
     await page.goto(`${BASE}${projectorPath}`, { waitUntil: "domcontentloaded" });
-    await page.getByText("Voting Closed").waitFor({ timeout: 15_000 });
+    await page.getByTestId("voting-closed").getByText("Voting Closed").waitFor({ timeout: 15_000 });
     const over = await overflow(page);
     assert(over.x <= 2, `voting closed ${size.w} horizontal overflow ${over.x}`);
     await ctx.close();

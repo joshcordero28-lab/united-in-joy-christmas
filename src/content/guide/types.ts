@@ -33,4 +33,4 @@ export type GuideDocument = {
   sections: GuideSection[];
 };
 
-export const GUIDE_LAST_UPDATED = "2026-12-12";
+export const GUIDE_LAST_UPDATED = "2026-12-13";

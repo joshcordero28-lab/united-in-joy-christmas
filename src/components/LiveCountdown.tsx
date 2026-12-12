@@ -22,6 +22,8 @@ type Props = {
   onExpire?: () => void;
   /** Called when the wall clock jumps away from the monotonic clock. */
   onResync?: () => void;
+  /** Optional remaining-time hook for presentation emphasis. Does not change the deadline. */
+  onTick?: (remainingMs: number) => void;
 };
 
 /**
@@ -37,12 +39,15 @@ export function LiveCountdown({
   className,
   onExpire,
   onResync,
+  onTick,
 }: Props) {
   const [displayMs, setDisplayMs] = useState(() => Math.max(0, remainingMs));
   const expireRef = useRef(onExpire);
   const resyncRef = useRef(onResync);
+  const tickRef = useRef(onTick);
   expireRef.current = onExpire;
   resyncRef.current = onResync;
+  tickRef.current = onTick;
 
   useEffect(() => {
     const closesAtMs = closesAt ? new Date(closesAt).getTime() : null;
@@ -71,6 +76,7 @@ export function LiveCountdown({
     const tick = () => {
       const next = readRemaining();
       setDisplayMs(next);
+      tickRef.current?.(next);
       if (next <= 0 && !expired) {
         expired = true;
         expireRef.current?.();
