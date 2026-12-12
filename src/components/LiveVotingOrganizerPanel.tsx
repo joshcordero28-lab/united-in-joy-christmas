@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { formatDuration, LiveCountdown } from "@/components/LiveCountdown";
 import { GuideHelpLink } from "@/components/guide/GuideHelpLink";
 import { SaveQrButton } from "@/components/SaveQrButton";
@@ -91,6 +91,11 @@ export function LiveVotingOrganizerPanel({
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [panelError, setPanelError] = useState<string | null>(null);
+  // Dashboard refreshes recreate onError/onMessage and reload this panel.
+  // Keep a New poll draft from being replaced by the first saved poll.
+  const composingNewPoll = useRef(false);
+  const editorDirty = useRef(false);
 
   const selected = polls.find((p) => p.id === selectedId) || null;
 
@@ -104,6 +109,7 @@ export function LiveVotingOrganizerPanel({
     const next = (data.polls || []) as PollView[];
     setPolls(next);
     setSelectedId((prev) => {
+      if (composingNewPoll.current) return null;
       if (prev && next.some((p) => p.id === prev)) return prev;
       return next[0]?.id ?? null;
     });
@@ -122,6 +128,8 @@ export function LiveVotingOrganizerPanel({
       }
       return;
     }
+    // A list refresh must not replace unsaved edits on the poll already open.
+    if (editorDirty.current) return;
     setTitle(poll.title);
     const ms = minutesSeconds(poll.durationSeconds);
     setMinutes(ms.minutes);
@@ -168,12 +176,46 @@ export function LiveVotingOrganizerPanel({
   }, [selected?.id, selected?.phase, load]);
 
   function durationSecondsFromInputs() {
-    return Math.max(5, Math.floor(minutes) * 60 + Math.floor(seconds));
+    return Math.min(60 * 60, Math.max(5, Math.floor(minutes) * 60 + Math.floor(seconds)));
+  }
+
+  function choiceProblem(rows: DraftChoice[]) {
+    const problems: string[] = [];
+    rows.forEach((row, index) => {
+      const label = row.label.trim();
+      const n = index + 1;
+      if (!label) {
+        problems.push(`Choice ${n} is blank. Enter a label or remove that row.`);
+        return;
+      }
+      if (label.length > 80) {
+        const shown = label.length > 36 ? `${label.slice(0, 36)}…` : label;
+        problems.push(`Choice ${n} “${shown}” is longer than 80 characters.`);
+      }
+    });
+    if (problems.length) return problems.join(" ");
+    if (rows.length < 2) return "Add at least two choices.";
+    if ((title.trim() || "New Live Poll").length > 120) {
+      return "Poll title must be 120 characters or fewer.";
+    }
+    return null;
+  }
+
+  function showPanelError(message: string) {
+    setPanelError(message);
+    onError(message);
   }
 
   async function createPoll(e: FormEvent) {
     e.preventDefault();
+    const problem = choiceProblem(choices);
+    if (problem) {
+      showPanelError(problem);
+      return;
+    }
+    const labels = choices.map((c) => c.label.trim());
     setBusy(true);
+    setPanelError(null);
     try {
       const res = await fetch("/api/organizer/live-voting", {
         method: "POST",
@@ -181,14 +223,17 @@ export function LiveVotingOrganizerPanel({
         body: JSON.stringify({
           title: title.trim() || "New Live Poll",
           durationSeconds: durationSecondsFromInputs(),
-          choices: choices.map((c) => c.label.trim()).filter(Boolean),
+          choices: labels,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        onError(data.error || "Could not create poll.");
+        showPanelError(data.error || "Could not create poll.");
         return;
       }
+      composingNewPoll.current = false;
+      editorDirty.current = false;
+      setPanelError(null);
       onMessage("Live poll created.");
       await load();
       setSelectedId(data.poll.id);
@@ -199,7 +244,13 @@ export function LiveVotingOrganizerPanel({
 
   async function saveDraft() {
     if (!selected || selected.status !== "DRAFT") return;
+    const problem = choiceProblem(choices);
+    if (problem) {
+      showPanelError(problem);
+      return;
+    }
     setBusy(true);
+    setPanelError(null);
     try {
       const res = await fetch(`/api/organizer/live-voting/${selected.id}`, {
         method: "PATCH",
@@ -218,9 +269,10 @@ export function LiveVotingOrganizerPanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        onError(data.error || "Could not save poll.");
+        showPanelError(data.error || "Could not save poll.");
         return;
       }
+      editorDirty.current = false;
       onMessage("Poll saved.");
       await load();
     } finally {
@@ -230,7 +282,13 @@ export function LiveVotingOrganizerPanel({
 
   async function startPoll() {
     if (!selected || selected.status !== "DRAFT") return;
+    const problem = choiceProblem(choices);
+    if (problem) {
+      showPanelError(problem);
+      return;
+    }
     setBusy(true);
+    setPanelError(null);
     try {
       const saveRes = await fetch(`/api/organizer/live-voting/${selected.id}`, {
         method: "PATCH",
@@ -249,7 +307,7 @@ export function LiveVotingOrganizerPanel({
       });
       const saveData = await saveRes.json();
       if (!saveRes.ok) {
-        onError(saveData.error || "Could not save poll before start.");
+        showPanelError(saveData.error || "Could not save poll before start.");
         return;
       }
 
@@ -258,7 +316,7 @@ export function LiveVotingOrganizerPanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        onError(data.error || "Could not start voting.");
+        showPanelError(data.error || "Could not start voting.");
         return;
       }
       onMessage("Voting started.");
@@ -334,6 +392,7 @@ export function LiveVotingOrganizerPanel({
   }
 
   function moveChoice(index: number, dir: -1 | 1) {
+    editorDirty.current = true;
     setChoices((prev) => {
       const next = [...prev];
       const target = index + dir;
@@ -369,6 +428,9 @@ export function LiveVotingOrganizerPanel({
             className="btn btn-secondary !min-h-10 w-full !px-3 !text-sm"
             disabled={busy}
             onClick={() => {
+              composingNewPoll.current = true;
+              editorDirty.current = false;
+              setPanelError(null);
               setSelectedId(null);
               setTitle("");
               setMinutes(1);
@@ -391,7 +453,12 @@ export function LiveVotingOrganizerPanel({
                       ? "border-[var(--gold)] bg-[var(--cream-deep)]"
                       : "border-[var(--red)]/10 bg-white"
                   }`}
-                  onClick={() => setSelectedId(p.id)}
+                  onClick={() => {
+                    composingNewPoll.current = false;
+                    editorDirty.current = false;
+                    setPanelError(null);
+                    setSelectedId(p.id);
+                  }}
                 >
                   <span className="font-extrabold text-[var(--ink)]">{p.title}</span>
                   <span className="mt-0.5 block text-xs text-[var(--ink-soft)]">
@@ -423,7 +490,10 @@ export function LiveVotingOrganizerPanel({
               <input
                 className="mt-1 w-full rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  editorDirty.current = true;
+                  setTitle(e.target.value);
+                }}
                 disabled={!isDraft}
                 required
               />
@@ -438,7 +508,10 @@ export function LiveVotingOrganizerPanel({
                   max={60}
                   className="mt-1 w-20 rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
                   value={minutes}
-                  onChange={(e) => setMinutes(Number(e.target.value) || 0)}
+                  onChange={(e) => {
+                    editorDirty.current = true;
+                    setMinutes(Number(e.target.value) || 0);
+                  }}
                   disabled={!isDraft}
                 />
               </label>
@@ -450,7 +523,10 @@ export function LiveVotingOrganizerPanel({
                   max={59}
                   className="mt-1 w-20 rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
                   value={seconds}
-                  onChange={(e) => setSeconds(Number(e.target.value) || 0)}
+                  onChange={(e) => {
+                    editorDirty.current = true;
+                    setSeconds(Number(e.target.value) || 0);
+                  }}
                   disabled={!isDraft}
                 />
               </label>
@@ -469,12 +545,13 @@ export function LiveVotingOrganizerPanel({
                     type="button"
                     data-testid="add-choice"
                     className="btn btn-secondary !min-h-10 !px-3 !text-sm"
-                    onClick={() =>
+                    onClick={() => {
+                      editorDirty.current = true;
                       setChoices((prev) => [
                         ...prev,
                         { key: `n-${Date.now()}-${prev.length}`, label: "" },
-                      ])
-                    }
+                      ]);
+                    }}
                   >
                     + Add Choice
                   </button>
@@ -497,13 +574,14 @@ export function LiveVotingOrganizerPanel({
                       value={c.label}
                       placeholder={`Choice ${index + 1}`}
                       disabled={!isDraft}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        editorDirty.current = true;
                         setChoices((prev) =>
                           prev.map((row) =>
                             row.key === c.key ? { ...row, label: e.target.value } : row,
                           ),
-                        )
-                      }
+                        );
+                      }}
                     />
                     {isDraft && (
                       <>
@@ -526,9 +604,10 @@ export function LiveVotingOrganizerPanel({
                         <button
                           type="button"
                           className="btn btn-danger !min-h-9 !px-2 !text-xs"
-                          onClick={() =>
-                            setChoices((prev) => prev.filter((row) => row.key !== c.key))
-                          }
+                          onClick={() => {
+                            editorDirty.current = true;
+                            setChoices((prev) => prev.filter((row) => row.key !== c.key));
+                          }}
                           disabled={choices.length <= 2}
                         >
                           Remove
@@ -546,7 +625,16 @@ export function LiveVotingOrganizerPanel({
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            {panelError && (
+              <p className="text-sm font-semibold text-[var(--red)]" role="alert">
+                {panelError}
+              </p>
+            )}
+
+            <div
+              data-testid="poll-actions"
+              className="sticky bottom-0 z-10 -mx-1 flex flex-wrap gap-2 border-t border-[var(--red)]/10 bg-[var(--cream)]/95 py-3 backdrop-blur-sm"
+            >
               {!selected && (
                 <button type="submit" className="btn btn-primary !min-h-10 !text-sm" disabled={busy}>
                   Create poll
