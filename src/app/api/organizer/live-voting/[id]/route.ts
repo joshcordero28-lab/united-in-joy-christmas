@@ -6,19 +6,22 @@ import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
 import {
   buildOrganizerPollView,
+  deleteLivePollCascade,
   ensureLivePollClosedIfExpired,
+  LIVE_POLL_CHOICE_LABEL_MAX,
+  readLivePollJson,
 } from "@/lib/live-voting";
 
 const choiceSchema = z.object({
   id: z.string().optional(),
-  label: z.string().trim().min(1).max(80),
-  sortOrder: z.number().int().min(0).max(1000).optional(),
+  label: z.string().trim().min(1).max(LIVE_POLL_CHOICE_LABEL_MAX),
+  sortOrder: z.number().int().min(0).optional(),
 });
 
 const patchSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   durationSeconds: z.number().int().min(5).max(60 * 60).optional(),
-  choices: z.array(choiceSchema).min(0).max(24).optional(),
+  choices: z.array(choiceSchema).min(0).optional(),
 });
 
 type Params = { params: Promise<{ id: string }> };
@@ -79,8 +82,11 @@ export async function PATCH(request: Request, { params }: Params) {
       );
     }
 
-    const body = await request.json();
-    const parsed = patchSchema.safeParse(body);
+    const parsedBody = await readLivePollJson(request);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const parsed = patchSchema.safeParse(parsedBody.body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid update." }, { status: 400 });
     }
@@ -156,25 +162,31 @@ export async function DELETE(_request: Request, { params }: Params) {
     }
 
     const { id } = await params;
-    const poll = await loadPoll(id);
-    if (!poll) {
+    const ensured = await ensureLivePollClosedIfExpired(id);
+    if (!ensured) {
       return NextResponse.json({ error: "Poll not found." }, { status: 404 });
     }
-    if (poll.status !== LivePollStatus.DRAFT) {
+    if (ensured.status === LivePollStatus.OPEN) {
       return NextResponse.json(
-        { error: "Only draft polls can be deleted. Duplicate a completed poll for a new round." },
+        {
+          error:
+            "Close voting before deleting this poll. Active polls must be closed first.",
+        },
         { status: 409 },
       );
     }
 
-    await prisma.livePoll.delete({ where: { id } });
+    const deleted = await deleteLivePollCascade(id);
+    if (!deleted) {
+      return NextResponse.json({ error: "Poll not found." }, { status: 404 });
+    }
     await writeAudit({
       actorId: session.staffId,
       actorLabel: session.username,
       action: "live_poll.delete",
       entityType: "LivePoll",
       entityId: id,
-      detail: `title=${poll.title}`,
+      detail: `title=${ensured.title}; status=${ensured.status}`,
     });
 
     return NextResponse.json({ ok: true });

@@ -14,13 +14,32 @@ type Props = {
   led?: boolean;
 };
 
+function ledDensity(count: number): "normal" | "dense" | "compact" {
+  if (count > 24) return "compact";
+  if (count > 8) return "dense";
+  return "normal";
+}
+
+function ledColumns(count: number): number {
+  if (count > 36) return 3;
+  if (count > 12) return 2;
+  return 1;
+}
+
 export function LiveVoteBars({ choices, highlightIds = [], large, led }: Props) {
   const max = Math.max(1, ...choices.map((c) => c.votes));
   const highlight = new Set(highlightIds);
+  const density = led ? ledDensity(choices.length) : "normal";
+  const columns = led ? ledColumns(choices.length) : 1;
 
   return (
-    <ul className={led ? "led-bars" : `space-y-3 ${large ? "space-y-5" : ""}`}>
-      {choices.map((c) => {
+    <ul
+      className={led ? `led-bars led-bars-${density}` : `space-y-3 ${large ? "space-y-5" : ""}`}
+      data-density={density}
+      data-columns={columns}
+      style={led && columns > 1 ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
+    >
+      {choices.map((c, index) => {
         const pct = Math.round((c.votes / max) * 100);
         const isHot = highlight.has(c.id);
         return (
@@ -31,7 +50,7 @@ export function LiveVoteBars({ choices, highlightIds = [], large, led }: Props) 
                   large ? "text-2xl md:text-4xl" : "text-base"
                 } ${isHot ? "text-[var(--gold-bright)]" : "text-[var(--cream)]"}`}
               >
-                {c.label}
+                {led ? `${index + 1}. ${c.label}` : c.label}
               </span>
               <span
                 className={`tabular-nums font-extrabold ${

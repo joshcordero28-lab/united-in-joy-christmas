@@ -251,15 +251,17 @@ export const organizerGuide: GuideDocument = {
         "projector",
         "QR",
         "countdown",
+        "Add Choice",
+        "Delete Poll",
       ],
       steps: [
         {
           title: "Create a poll",
-          body: "In Live Voting, tap New poll. Enter Poll title, Minutes/Seconds duration (default often 1:00), and at least two Choices. Create poll.",
+          body: "In Live Voting, tap New poll. Enter Poll title, Minutes/Seconds duration (default often 1:00), and at least two Choices. Use + Add Choice for as many options as you need (there is no 24-choice cap). Create poll.",
         },
         {
           title: "Configure draft",
-          body: "While draft: Save draft, reorder with Up/Down, Add choice, or Delete draft. Duration shows as Duration: …",
+          body: "While draft: Save draft, reorder with Up/Down, + Add Choice, or Remove a choice (keep at least two to start voting). Choices are numbered in the current order. Duration shows as Duration: …",
         },
         {
           title: "Links & QR",
@@ -280,6 +282,10 @@ export const organizerGuide: GuideDocument = {
         {
           title: "Close & announce",
           body: "Close Voting Now ends early, or wait for the timer. Results show Winner: …, Tie: …, or No votes cast. Use Duplicate for new round for the next heat.",
+        },
+        {
+          title: "Delete a poll",
+          body: "Tap Delete Poll, then confirm. Draft, closed, and completed polls can be deleted. An active poll must be closed first — Delete Poll stays unavailable until Close Voting Now. Deleting removes that poll’s choices, votes, and results. Other polls are not affected.",
         },
       ],
       note: "Use Live Voting for timed guest polls, talent rounds, guest awards, or other activities during the event.",
@@ -443,7 +449,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           label: "Start / manage Live Voting",
-          body: "New poll → choices → Start Voting → Open projector → Close Voting Now or wait out timer → announce Winner / Tie.",
+          body: "New poll → + Add Choice as needed → Start Voting → Open projector → Close Voting Now or wait out timer → announce Winner / Tie. Delete Poll after closing a finished round if you no longer need it.",
         },
         {
           label: "Announce winners",

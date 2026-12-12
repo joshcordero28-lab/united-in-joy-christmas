@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { formatDuration, LiveCountdown } from "@/components/LiveCountdown";
 import { GuideHelpLink } from "@/components/guide/GuideHelpLink";
 import { SaveQrButton } from "@/components/SaveQrButton";
+import { DELETE_POLL_CONFIRM } from "@/lib/live-voting-copy";
 
 type ChoiceView = {
   id: string;
@@ -89,6 +90,7 @@ export function LiveVotingOrganizerPanel({
   ]);
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const selected = polls.find((p) => p.id === selectedId) || null;
 
@@ -306,8 +308,12 @@ export function LiveVotingOrganizerPanel({
   }
 
   async function deletePoll() {
-    if (!selected || selected.status !== "DRAFT") return;
-    if (!confirm("Delete this draft poll?")) return;
+    if (!selected) return;
+    if (selected.status === "OPEN") {
+      onError("Close voting before deleting this poll. Active polls must be closed first.");
+      setDeleteOpen(false);
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch(`/api/organizer/live-voting/${selected.id}`, {
@@ -318,7 +324,8 @@ export function LiveVotingOrganizerPanel({
         onError(data.error || "Could not delete poll.");
         return;
       }
-      onMessage("Draft poll deleted.");
+      onMessage("Poll deleted.");
+      setDeleteOpen(false);
       setSelectedId(null);
       await load();
     } finally {
@@ -339,6 +346,7 @@ export function LiveVotingOrganizerPanel({
   }
 
   const isDraft = !selected || selected.status === "DRAFT";
+  const isActive = selected?.status === "OPEN";
   const durationLabel = formatDuration(
     selected?.status === "DRAFT" ? durationSecondsFromInputs() : selected?.durationSeconds || 60,
   );
@@ -452,12 +460,40 @@ export function LiveVotingOrganizerPanel({
             </div>
 
             <div>
-              <p className="text-sm font-extrabold">Choices</p>
-              <ul className="mt-2 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-extrabold">
+                  Choices <span className="font-semibold text-[var(--ink-soft)]">({choices.length})</span>
+                </p>
+                {isDraft && (
+                  <button
+                    type="button"
+                    data-testid="add-choice"
+                    className="btn btn-secondary !min-h-10 !px-3 !text-sm"
+                    onClick={() =>
+                      setChoices((prev) => [
+                        ...prev,
+                        { key: `n-${Date.now()}-${prev.length}`, label: "" },
+                      ])
+                    }
+                  >
+                    + Add Choice
+                  </button>
+                )}
+              </div>
+              <ul
+                data-testid="choice-editor-list"
+                className="mt-2 max-h-[min(28rem,55vh)] space-y-2 overflow-y-auto overscroll-contain pr-1"
+              >
                 {choices.map((c, index) => (
                   <li key={c.key} className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="w-8 shrink-0 text-right text-xs font-extrabold tabular-nums text-[var(--ink-soft)]"
+                      aria-hidden
+                    >
+                      {index + 1}.
+                    </span>
                     <input
-                      className="min-w-[12rem] flex-1 rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
+                      className="min-w-0 flex-1 rounded-xl border border-[var(--red)]/15 bg-white px-3 py-2"
                       value={c.label}
                       placeholder={`Choice ${index + 1}`}
                       disabled={!isDraft}
@@ -495,7 +531,7 @@ export function LiveVotingOrganizerPanel({
                           }
                           disabled={choices.length <= 2}
                         >
-                          Delete
+                          Remove
                         </button>
                       </>
                     )}
@@ -503,18 +539,10 @@ export function LiveVotingOrganizerPanel({
                 ))}
               </ul>
               {isDraft && (
-                <button
-                  type="button"
-                  className="btn btn-secondary mt-2 !min-h-10 !px-3 !text-sm"
-                  onClick={() =>
-                    setChoices((prev) => [
-                      ...prev,
-                      { key: `n-${Date.now()}`, label: "" },
-                    ])
-                  }
-                >
-                  Add choice
-                </button>
+                <p className="mt-2 text-xs text-[var(--ink-soft)]">
+                  Add as many choices as you need. Numbering follows the current order.
+                  Reorder, edit, or remove choices before voting starts.
+                </p>
               )}
             </div>
 
@@ -544,11 +572,12 @@ export function LiveVotingOrganizerPanel({
                   </button>
                   <button
                     type="button"
+                    data-testid="delete-poll"
                     className="btn btn-danger !min-h-10 !text-sm"
                     disabled={busy}
-                    onClick={() => void deletePoll()}
+                    onClick={() => setDeleteOpen(true)}
                   >
-                    Delete draft
+                    Delete Poll
                   </button>
                 </>
               )}
@@ -563,14 +592,30 @@ export function LiveVotingOrganizerPanel({
                 </button>
               )}
               {selected && selected.status !== "DRAFT" && (
-                <button
-                  type="button"
-                  className="btn btn-secondary !min-h-10 !text-sm"
-                  disabled={busy}
-                  onClick={() => void duplicatePoll()}
-                >
-                  Duplicate for new round
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary !min-h-10 !text-sm"
+                    disabled={busy}
+                    onClick={() => void duplicatePoll()}
+                  >
+                    Duplicate for new round
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="delete-poll"
+                    className="btn btn-danger !min-h-10 !text-sm"
+                    disabled={busy || isActive}
+                    onClick={() => setDeleteOpen(true)}
+                  >
+                    Delete Poll
+                  </button>
+                </>
+              )}
+              {isActive && (
+                <p className="w-full text-xs font-semibold text-[var(--red)]">
+                  Close voting first. Active polls must be closed before they can be deleted.
+                </p>
               )}
             </div>
           </form>
@@ -644,10 +689,10 @@ export function LiveVotingOrganizerPanel({
                     />
                   </p>
                 )}
-                <ul className="mt-3 space-y-1 text-sm">
-                  {selected.choices.map((c) => (
+                <ul className="mt-3 max-h-56 space-y-1 overflow-y-auto overscroll-contain text-sm">
+                  {selected.choices.map((c, index) => (
                     <li key={c.id}>
-                      {c.label}: <strong>{c.votes}</strong>
+                      {index + 1}. {c.label}: <strong>{c.votes}</strong>
                     </li>
                   ))}
                 </ul>
@@ -665,6 +710,51 @@ export function LiveVotingOrganizerPanel({
           )}
         </div>
       </div>
+
+      {deleteOpen && selected && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-4 sm:items-center"
+          role="presentation"
+          onClick={() => !busy && setDeleteOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-poll-title"
+            data-testid="delete-poll-dialog"
+            className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="delete-poll-title" className="brand-mark text-xl text-[var(--red)]">
+              Delete Poll
+            </h3>
+            <p className="mt-3 text-sm text-[var(--ink)]">{DELETE_POLL_CONFIRM}</p>
+            {isActive && (
+              <p className="mt-2 text-sm font-semibold text-[var(--red)]">
+                Close voting first. Active polls must be closed before they can be deleted.
+              </p>
+            )}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn-secondary !min-h-10 !text-sm"
+                disabled={busy}
+                onClick={() => setDeleteOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger !min-h-10 !text-sm"
+                disabled={busy || isActive}
+                onClick={() => void deletePoll()}
+              >
+                Delete Poll
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
