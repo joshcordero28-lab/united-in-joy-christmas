@@ -172,9 +172,12 @@ async function main() {
   pass("SVG QR: vector, black on white, 4-module quiet zone, destinations unchanged");
 
   const orgUser = process.env.ORGANIZER_USERNAME || "organizer";
-  const orgPass = process.env.ORGANIZER_PASSWORD || "organizer-pass";
+  const orgPass = process.env.ORGANIZER_PASSWORD;
   const staffUser = process.env.STAFF_USERNAME || "staff";
-  const staffPass = process.env.STAFF_PASSWORD || "staff-pass";
+  const staffPass = process.env.STAFF_PASSWORD;
+  if (!orgPass || !staffPass) {
+    throw new Error("ORGANIZER_PASSWORD and STAFF_PASSWORD must be set.");
+  }
   const jar: Jar = new Map();
   const login = await api("/api/auth/staff/login", {
     method: "POST",

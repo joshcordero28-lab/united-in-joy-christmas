@@ -12,9 +12,12 @@ const MEDIA =
   process.env.MEDIA_DIR ||
   "/cursor/stores/bc-b21247dd-712c-46d7-bdd0-dbb00166008f/media/multi-staff-checkin-test";
 const ORG_USER = process.env.ORGANIZER_USERNAME || "organizer";
-const ORG_PASS = process.env.ORGANIZER_PASSWORD || "organizer-pass";
+const ORG_PASS = process.env.ORGANIZER_PASSWORD;
 const STAFF_USER = process.env.STAFF_USERNAME || "staff";
-const STAFF_PASS = process.env.STAFF_PASSWORD || "staff-pass";
+const STAFF_PASS = process.env.STAFF_PASSWORD;
+if (!ORG_PASS || !STAFF_PASS) {
+  throw new Error("ORGANIZER_PASSWORD and STAFF_PASSWORD must be set.");
+}
 
 const ALICE = "http://127.0.0.1:3000/ticket#e2e-alice-ticket-token-abcdefghijklmnop";
 const EVE = "http://127.0.0.1:3000/ticket#e2e-eve-ticket-token-abcdefghijklmnopqrs";

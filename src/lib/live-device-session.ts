@@ -56,8 +56,25 @@ export function hashLiveDeviceToken(token: string): string {
 }
 
 /**
+ * Read an existing device token for this poll. Does not create one.
+ * Vote submits must use a token issued earlier by the auth handshake.
+ */
+export async function getExistingLiveDeviceToken(publicId: string): Promise<{
+  token: string;
+  tokenHash: string;
+} | null> {
+  const session = await getLiveDeviceSession();
+  const existing = session.tokens?.[publicId];
+  if (!existing || existing.length < 16) return null;
+  return {
+    token: existing,
+    tokenHash: hashLiveDeviceToken(existing),
+  };
+}
+
+/**
  * Ensure this browser has a stable opaque token for the given poll.
- * Creates and persists one on first visit.
+ * Creates and persists one on first visit (auth / page load only).
  */
 export async function ensureLiveDeviceToken(publicId: string): Promise<{
   token: string;

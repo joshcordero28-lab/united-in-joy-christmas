@@ -86,9 +86,12 @@ async function main() {
   const pass = (m: string) => results.push(`PASS: ${m}`);
 
   const orgUser = process.env.ORGANIZER_USERNAME || "organizer";
-  const orgPass = process.env.ORGANIZER_PASSWORD || "organizer-pass";
+  const orgPass = process.env.ORGANIZER_PASSWORD;
   const staffUser = process.env.STAFF_USERNAME || "staff";
-  const staffPass = process.env.STAFF_PASSWORD || "staff-pass";
+  const staffPass = process.env.STAFF_PASSWORD;
+  if (!orgPass || !staffPass) {
+    throw new Error("ORGANIZER_PASSWORD and STAFF_PASSWORD must be set.");
+  }
 
   // Clear login/check-in rate-limit buckets so local concurrency runs are not blocked.
   await prisma.rateLimitBucket.deleteMany({

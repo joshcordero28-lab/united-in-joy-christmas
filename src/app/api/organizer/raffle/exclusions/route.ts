@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
+import { invalidatePublicRaffleSnapshot } from "@/lib/raffle";
 
 const createSchema = z.object({
   attendeeId: z.string().min(1),
@@ -46,6 +47,8 @@ export async function POST(request: Request) {
         createdById: session.staffId,
       },
     });
+
+    invalidatePublicRaffleSnapshot();
 
     await writeAudit({
       actorId: session.staffId,
