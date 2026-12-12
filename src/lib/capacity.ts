@@ -1,5 +1,6 @@
 import { TicketStatus, type Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import { EVENT_GUEST_CAPACITY, PREVIOUS_GUEST_CAPACITY } from "./event-limits";
 
 /** Active seats that count toward capacity (excludes revoked / soft-removed). */
 export const ACTIVE_ATTENDEE_STATUSES: TicketStatus[] = [
@@ -35,7 +36,17 @@ export async function getEventCapacity(db: DbClient = prisma): Promise<number> {
     where: { id: "default" },
     select: { capacity: true },
   });
-  return cfg?.capacity ?? 120;
+  if (!cfg) return EVENT_GUEST_CAPACITY;
+  // Production still stores the previous default. Raise only that value so a
+  // publish takes effect without a migration or a guest-data change.
+  if (cfg.capacity === PREVIOUS_GUEST_CAPACITY) {
+    await db.eventConfig.update({
+      where: { id: "default" },
+      data: { capacity: EVENT_GUEST_CAPACITY },
+    });
+    return EVENT_GUEST_CAPACITY;
+  }
+  return cfg.capacity;
 }
 
 export async function getCapacitySnapshot(options?: {

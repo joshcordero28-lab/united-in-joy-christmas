@@ -67,7 +67,7 @@ type AttendeeTicketRow = {
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
-    const limited = await rateLimit(`booking-lookup:${ip}`, 20, 60_000);
+    const limited = await rateLimit(`booking-lookup:${ip}`, 450, 60_000);
     if (!limited.ok) {
       return NextResponse.json(
         { error: "Too many lookup attempts. Please wait and try again." },

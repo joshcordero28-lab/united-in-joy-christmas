@@ -7,6 +7,11 @@ import { getEventConfig } from "@/lib/event";
 import { getPublicVotingGate } from "@/lib/voting-public";
 import { writeAudit } from "@/lib/audit";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import {
+  RATE_WINDOW_MS,
+  TALENT_BALLOT_READ_PER_MIN,
+  TALENT_VOTE_PER_GUEST_PER_MIN,
+} from "@/lib/event-limits";
 
 const schema = z.object({
   groupId: z.string().min(1),
@@ -31,7 +36,11 @@ export async function POST(request: Request) {
     }
 
     const ip = clientIp(request);
-    const limited = await rateLimit(`vote:${session.attendeeId}:${ip}`, 20, 60_000);
+    const limited = await rateLimit(
+      `vote:${session.attendeeId}:${ip}`,
+      TALENT_VOTE_PER_GUEST_PER_MIN,
+      RATE_WINDOW_MS,
+    );
     if (!limited.ok) {
       return NextResponse.json({ error: "Too many attempts." }, { status: 429 });
     }
@@ -120,9 +129,21 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const gate = await getPublicVotingGate();
   if (!gate.visible) return unavailable();
+
+  const limited = await rateLimit(
+    `vote-read:${clientIp(request)}`,
+    TALENT_BALLOT_READ_PER_MIN,
+    RATE_WINDOW_MS,
+  );
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: "Too many attempts." },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfterSeconds) } },
+    );
+  }
 
   const session = await getVoterSession();
   if (!session.isLoggedIn || !session.attendeeId) {

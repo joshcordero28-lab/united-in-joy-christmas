@@ -6,6 +6,7 @@ import { getVoterSession } from "@/lib/session";
 import { getEventConfig } from "@/lib/event";
 import { writeAudit } from "@/lib/audit";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { LIVE_VOTE_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
 import { attendeeIsEligible } from "@/lib/vote-entitlements";
 import { ensureLiveDeviceToken } from "@/lib/live-device-session";
 import {
@@ -25,7 +26,7 @@ const schema = z.object({
  * - Always binds to an httpOnly device token for this poll (one vote per browser/device).
  * - If a verified voter session already exists, also bind voterId so that identity
  *   cannot vote again from another phone while the session is present.
- * - IP rate limit is generous for a shared venue Wi‑Fi (~120 guests).
+ * - IP rate limit is generous for a shared venue Wi‑Fi (300 guests + retries).
  */
 export async function POST(request: Request, { params }: Params) {
   try {
@@ -44,10 +45,10 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
 
-    // Generous shared-network limit: 120 guests + retries/bursts on one Wi‑Fi.
+    // Shared-network limit: 300 guests plus retries and bursts on one Wi‑Fi.
     // Not a one-vote-per-IP rule.
     const ip = clientIp(request);
-    const limited = await rateLimit(`live-vote-ip:${ip}`, 300, 60_000);
+    const limited = await rateLimit(`live-vote-ip:${ip}`, LIVE_VOTE_PER_MIN, RATE_WINDOW_MS);
     if (!limited.ok) {
       return NextResponse.json({ error: "Too many attempts." }, { status: 429 });
     }

@@ -1,12 +1,25 @@
 import { NextResponse } from "next/server";
 import { getCapacitySnapshot } from "@/lib/capacity";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { PUBLIC_GUESTS_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
 
 /**
  * Public guest occupancy — count + capacity only (no names / PII).
  * Short Cache-Control + in-memory TTL keep homepage polling light on the DB.
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const limited = await rateLimit(
+      `public-guests:${clientIp(request)}`,
+      PUBLIC_GUESTS_PER_MIN,
+      RATE_WINDOW_MS,
+    );
+    if (!limited.ok) {
+      return NextResponse.json(
+        { error: "Too many requests." },
+        { status: 429, headers: { "Retry-After": String(limited.retryAfterSeconds) } },
+      );
+    }
     const snapshot = await getCapacitySnapshot();
     return NextResponse.json(
       {

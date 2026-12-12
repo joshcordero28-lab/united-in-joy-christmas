@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     }
 
     const ip = clientIp(request);
-    const limited = await rateLimit(`manage-vote:${ip}`, 20, 60_000);
+    const limited = await rateLimit(`manage-vote:${ip}`, 450, 60_000);
     if (!limited.ok) {
       return NextResponse.json({ error: "Too many attempts." }, { status: 429 });
     }

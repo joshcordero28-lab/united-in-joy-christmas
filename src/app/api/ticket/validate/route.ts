@@ -11,7 +11,7 @@ const schema = z.object({
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
-    const limited = await rateLimit(`ticket-validate:${ip}`, 30, 60_000);
+    const limited = await rateLimit(`ticket-validate:${ip}`, 450, 60_000);
     if (!limited.ok) {
       return NextResponse.json(
         { error: "Too many validation attempts." },
