@@ -10,14 +10,16 @@ type Props = {
   choices: Choice[];
   highlightIds?: string[];
   large?: boolean;
+  /** Projector sizing via the parent `.led-stage` stylesheet. */
+  led?: boolean;
 };
 
-export function LiveVoteBars({ choices, highlightIds = [], large }: Props) {
+export function LiveVoteBars({ choices, highlightIds = [], large, led }: Props) {
   const max = Math.max(1, ...choices.map((c) => c.votes));
   const highlight = new Set(highlightIds);
 
   return (
-    <ul className={`space-y-3 ${large ? "space-y-5" : ""}`}>
+    <ul className={led ? "led-bars" : `space-y-3 ${large ? "space-y-5" : ""}`}>
       {choices.map((c) => {
         const pct = Math.round((c.votes / max) * 100);
         const isHot = highlight.has(c.id);
@@ -41,7 +43,7 @@ export function LiveVoteBars({ choices, highlightIds = [], large }: Props) {
             </div>
             <div
               className={`overflow-hidden rounded-full bg-black/35 ring-1 ring-white/15 ${
-                large ? "h-5 md:h-7" : "h-3"
+                led ? "led-bar-track" : large ? "h-5 md:h-7" : "h-3"
               }`}
               role="progressbar"
               aria-valuemin={0}

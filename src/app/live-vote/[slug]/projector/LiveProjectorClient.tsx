@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LedQrPanel } from "@/components/LedQrPanel";
 import { LiveCountdown } from "@/components/LiveCountdown";
 import { LiveVoteBars } from "@/components/LiveVoteBars";
+import { projectorQrSvg, projectorVoteDestination } from "@/lib/projector-qr";
 
 type Phase = "waiting" | "open" | "closed";
 
@@ -28,14 +30,11 @@ const POLL_IDLE_MS = 2500;
 
 export function LiveProjectorClient({ slug }: { slug: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [qr, setQr] = useState<string | null>(null);
+  const [qrSvg, setQrSvg] = useState<string | null>(null);
+  const [voteUrl, setVoteUrl] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const voteUrl =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/live-vote/${encodeURIComponent(slug)}`
-      : "";
 
   const refresh = useCallback(async () => {
     const res = await fetch(`/api/live-voting/${encodeURIComponent(slug)}`, {
@@ -55,17 +54,17 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
   }, [refresh]);
 
   useEffect(() => {
-    if (!voteUrl) return;
+    const url = projectorVoteDestination(window.location.origin, slug);
+    setVoteUrl(url);
     let cancelled = false;
     (async () => {
-      const { qrDataUrl } = await import("@/lib/tickets");
-      const dataUrl = await qrDataUrl(voteUrl);
-      if (!cancelled) setQr(dataUrl);
+      const svg = await projectorQrSvg(url);
+      if (!cancelled) setQrSvg(svg);
     })();
     return () => {
       cancelled = true;
     };
-  }, [voteUrl]);
+  }, [slug]);
 
   useEffect(() => {
     if (!snapshot || notFound) return;
@@ -117,111 +116,101 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
     phase === "closed" && snapshot?.result && snapshot.result.kind !== "no_votes"
       ? snapshot.result.winners.map((w) => w.id)
       : [];
+  const showQr = phase !== "closed";
 
   return (
     <div
       ref={rootRef}
-      className="relative min-h-screen overflow-hidden bg-[var(--red-deep)] text-[var(--cream)]"
+      className="led-stage relative bg-[var(--red-deep)] text-[var(--cream)]"
+      data-testid="live-projector"
+      data-phase={phase}
       style={{
         backgroundImage:
-          "radial-gradient(ellipse 900px 500px at 15% 0%, rgba(232,185,35,0.22), transparent 55%), radial-gradient(ellipse 700px 480px at 90% 100%, rgba(22,91,51,0.35), transparent 50%)",
+          "radial-gradient(ellipse 900px 500px at 15% 0%, rgba(232,185,35,0.22), transparent 55%), radial-gradient(ellipse 700px 480px at 40% 100%, rgba(22,91,51,0.35), transparent 50%)",
       }}
     >
-      <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-8 md:px-10 md:py-10">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-extrabold tracking-[0.2em] text-[var(--gold)] uppercase">
-              Live Voting
-            </p>
-            <h1 className="brand-mark mt-2 text-4xl leading-tight md:text-6xl lg:text-7xl">
-              {snapshot?.title || "Loading…"}
-            </h1>
-          </div>
-          <button
-            type="button"
-            onClick={() => void toggleFullscreen()}
-            className="rounded-full border border-white/25 bg-black/25 px-4 py-2 text-sm font-extrabold text-[var(--cream)] backdrop-blur"
-          >
+      <header className="led-header">
+        <div>
+          <p className="led-kicker">Live Voting</p>
+          <h1 className="brand-mark led-title">{snapshot?.title || "Loading…"}</h1>
+        </div>
+        <div className="led-controls">
+          <button type="button" onClick={() => void toggleFullscreen()}>
             {isFullscreen ? "Exit full screen" : "Full screen"}
           </button>
         </div>
+      </header>
 
-        <div className="mt-8 grid flex-1 gap-8 lg:grid-cols-[minmax(220px,280px)_1fr] lg:items-center">
-          <div className="mx-auto w-full max-w-xs text-center">
-            {qr ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={qr}
-                alt="Scan to vote QR code"
-                className="mx-auto w-full rounded-2xl bg-white p-3 shadow-2xl"
-              />
-            ) : (
-              <div className="aspect-square animate-pulse rounded-2xl bg-white/10" />
-            )}
-            <p className="mt-4 text-xl font-extrabold text-[var(--gold-bright)] md:text-2xl">
-              Scan to vote
-            </p>
-          </div>
+      <div className="led-split">
+        <section className="led-main">
+          {phase === "waiting" && (
+            <p className="brand-mark led-status">Voting will open shortly</p>
+          )}
 
-          <div>
-            {phase === "waiting" && (
-              <p className="brand-mark text-3xl text-[var(--gold-soft)] md:text-5xl">
-                Voting will open shortly
+          {phase === "open" && snapshot && (
+            <div>
+              <div className="mb-[clamp(0.6rem,1.6vh,1.6rem)] flex flex-wrap items-end gap-3">
+                <p className="led-countdown-label">Time remaining</p>
+                <LiveCountdown
+                  serverNow={snapshot.serverNow}
+                  closesAt={snapshot.closesAt}
+                  remainingMs={snapshot.remainingMs}
+                  className="brand-mark led-countdown tabular-nums text-[var(--gold-bright)]"
+                  onExpire={() => void refresh()}
+                />
+              </div>
+              <LiveVoteBars choices={snapshot.choices} large led />
+              <p className="led-vote-count">
+                {snapshot.totalVotes} vote{snapshot.totalVotes === 1 ? "" : "s"} counted
               </p>
-            )}
+            </div>
+          )}
 
-            {phase === "open" && snapshot && (
-              <div>
-                <div className="mb-8 flex flex-wrap items-end gap-4">
-                  <p className="text-lg font-extrabold tracking-wide text-[var(--gold)] uppercase">
-                    Time remaining
-                  </p>
-                  <LiveCountdown
-                    serverNow={snapshot.serverNow}
-                    closesAt={snapshot.closesAt}
-                    remainingMs={snapshot.remainingMs}
-                    className="brand-mark text-6xl tabular-nums text-[var(--gold-bright)] md:text-8xl"
-                    onExpire={() => void refresh()}
-                  />
-                </div>
-                <LiveVoteBars choices={snapshot.choices} large />
-                <p className="mt-6 text-lg text-white/70">
-                  {snapshot.totalVotes} vote{snapshot.totalVotes === 1 ? "" : "s"} counted
+          {phase === "closed" && snapshot && (
+            <div>
+              <p className="brand-mark led-result">
+                {snapshot.result?.kind === "no_votes" && "No votes cast"}
+                {snapshot.result?.kind === "tie" && "Tie"}
+                {snapshot.result?.kind === "winner" &&
+                  `Winner: ${snapshot.result.winners[0]?.label || ""}`}
+              </p>
+              {snapshot.result?.kind === "winner" && (
+                <p className="mt-2 text-[clamp(1.1rem,1.8vw,2rem)] font-extrabold text-[var(--cream)]">
+                  {snapshot.result.winners[0]?.votes ?? 0} votes
                 </p>
+              )}
+              {snapshot.result?.kind === "tie" && (
+                <p className="mt-2 text-[clamp(1rem,1.5vw,1.6rem)] text-[var(--cream)]">
+                  {snapshot.result.winners
+                    .map((w) => `${w.label} (${w.votes})`)
+                    .join(" · ")}
+                </p>
+              )}
+              <div className="mt-[clamp(0.6rem,1.8vh,1.6rem)]">
+                <LiveVoteBars
+                  choices={snapshot.choices}
+                  highlightIds={highlightIds}
+                  large
+                  led
+                />
               </div>
-            )}
+            </div>
+          )}
+        </section>
 
-            {phase === "closed" && snapshot && (
-              <div>
-                <p className="brand-mark text-4xl text-[var(--gold-bright)] md:text-5xl">
-                  {snapshot.result?.kind === "no_votes" && "No votes cast"}
-                  {snapshot.result?.kind === "tie" && "Tie"}
-                  {snapshot.result?.kind === "winner" &&
-                    `Winner: ${snapshot.result.winners[0]?.label || ""}`}
-                </p>
-                {snapshot.result?.kind === "winner" && (
-                  <p className="mt-2 text-2xl font-extrabold text-[var(--cream)]">
-                    {snapshot.result.winners[0]?.votes ?? 0} votes
-                  </p>
-                )}
-                {snapshot.result?.kind === "tie" && (
-                  <p className="mt-2 text-xl text-[var(--cream)]">
-                    {snapshot.result.winners
-                      .map((w) => `${w.label} (${w.votes})`)
-                      .join(" · ")}
-                  </p>
-                )}
-                <div className="mt-8">
-                  <LiveVoteBars
-                    choices={snapshot.choices}
-                    highlightIds={highlightIds}
-                    large
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        {showQr ? (
+          <LedQrPanel
+            heading="SCAN TO VOTE"
+            hint="Point your phone camera at the code"
+            svg={qrSvg}
+            destination={voteUrl}
+          />
+        ) : (
+          <aside className="led-closed-panel" data-testid="voting-closed">
+            <p className="led-qr-heading">Voting Closed</p>
+            <p className="led-qr-hint">Results are shown on the left</p>
+          </aside>
+        )}
       </div>
     </div>
   );
