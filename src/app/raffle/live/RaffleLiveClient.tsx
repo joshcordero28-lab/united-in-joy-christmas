@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LedQrPanel } from "@/components/LedQrPanel";
 import { ChristmasLights } from "@/components/raffle/ChristmasLights";
 import { GoldConfetti } from "@/components/raffle/GoldConfetti";
 import { NameShuffle } from "@/components/raffle/NameShuffle";
 import { Sparkles } from "@/components/Sparkles";
+import { projectorQrSvg, projectorRaffleDestination } from "@/lib/projector-qr";
 
 type Phase = "waiting" | "countdown" | "shuffle" | "reveal" | "confirmed";
 
@@ -80,6 +82,8 @@ function CountdownDigit({
 
 export function RaffleLiveClient() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [qrSvg, setQrSvg] = useState<string | null>(null);
+  const [raffleUrl, setRaffleUrl] = useState("");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -95,6 +99,19 @@ export function RaffleLiveClient() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    const url = projectorRaffleDestination(window.location.origin, "/raffle/live");
+    setRaffleUrl(url);
+    let cancelled = false;
+    (async () => {
+      const svg = await projectorQrSvg(url);
+      if (!cancelled) setQrSvg(svg);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const phase = snapshot?.activeDraw?.phase || snapshot?.phase || "waiting";
   const serverOffsetMs = useServerOffset(snapshot?.serverNow ?? null);
@@ -190,59 +207,53 @@ export function RaffleLiveClient() {
   return (
     <div
       ref={rootRef}
-      className="raffle-stage relative min-h-screen overflow-hidden text-[var(--cream)]"
+      className="led-stage raffle-stage relative text-[var(--cream)]"
+      data-testid="raffle-live"
+      data-phase={phase}
       style={{
         background:
-          "radial-gradient(ellipse 1000px 560px at 20% -10%, rgba(232,185,35,0.28), transparent 55%), radial-gradient(ellipse 800px 520px at 90% 10%, rgba(22,91,51,0.45), transparent 50%), radial-gradient(ellipse 700px 480px at 50% 120%, rgba(178,0,0,0.35), transparent 55%), linear-gradient(165deg, #0f3d24 0%, #165b33 35%, #5a0010 70%, #8a0000 100%)",
+          "radial-gradient(ellipse 1000px 560px at 20% -10%, rgba(232,185,35,0.28), transparent 55%), radial-gradient(ellipse 800px 520px at 40% 10%, rgba(22,91,51,0.45), transparent 50%), radial-gradient(ellipse 700px 480px at 30% 120%, rgba(178,0,0,0.35), transparent 55%), linear-gradient(165deg, #0f3d24 0%, #165b33 35%, #5a0010 70%, #8a0000 100%)",
       }}
     >
       <ChristmasLights />
-      <Sparkles />
-      <GoldConfetti active={showWin} />
+      <Sparkles side="left" />
+      <GoldConfetti active={showWin} maxXRatio={0.58} />
 
-      <div className="relative z-20 mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-6 md:px-10 md:py-10">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-extrabold tracking-[0.22em] text-[var(--gold)] uppercase md:text-sm">
-              United in Joy Christmas 2026
-            </p>
-            <h1 className="brand-mark mt-1 text-3xl leading-tight text-[var(--cream)] md:text-5xl lg:text-6xl">
-              Live Grand Raffle
-            </h1>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSoundOn((v) => !v);
-                // Unlock audio on gesture.
-                try {
-                  const Ctx =
-                    window.AudioContext ||
-                    (window as unknown as { webkitAudioContext: typeof AudioContext })
-                      .webkitAudioContext;
-                  const ctx = audioCtxRef.current || new Ctx();
-                  audioCtxRef.current = ctx;
-                  void ctx.resume();
-                } catch {
-                  /* ignore */
-                }
-              }}
-              className="rounded-full border border-white/25 bg-black/25 px-3 py-2 text-xs font-extrabold backdrop-blur md:text-sm"
-            >
-              Sound {soundOn ? "On" : "Off"}
-            </button>
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              className="rounded-full border border-white/25 bg-black/25 px-3 py-2 text-xs font-extrabold backdrop-blur md:text-sm"
-            >
-              {isFullscreen ? "Exit full screen" : "Full screen"}
-            </button>
-          </div>
+      <header className="led-header relative z-20">
+        <div>
+          <p className="led-kicker">United in Joy Christmas 2026</p>
+          <h1 className="brand-mark led-title text-[var(--cream)]">Live Grand Raffle</h1>
         </div>
+        <div className="led-controls">
+          <button
+            type="button"
+            onClick={() => {
+              setSoundOn((v) => !v);
+              // Unlock audio on gesture.
+              try {
+                const Ctx =
+                  window.AudioContext ||
+                  (window as unknown as { webkitAudioContext: typeof AudioContext })
+                    .webkitAudioContext;
+                const ctx = audioCtxRef.current || new Ctx();
+                audioCtxRef.current = ctx;
+                void ctx.resume();
+              } catch {
+                /* ignore */
+              }
+            }}
+          >
+            Sound {soundOn ? "On" : "Off"}
+          </button>
+          <button type="button" onClick={() => void toggleFullscreen()}>
+            {isFullscreen ? "Exit full screen" : "Full screen"}
+          </button>
+        </div>
+      </header>
 
-        <div className="mt-6 flex flex-1 flex-col items-center justify-center gap-6 text-center">
+      <div className="led-split relative z-20">
+        <section className="led-main items-center text-center">
+          <div className="flex w-full flex-col items-center justify-center gap-[clamp(0.45rem,1.4vh,1.2rem)]">
           {prize && (
             <div className="raffle-prize-banner">
               {prize.imageDataUrl && (
@@ -270,9 +281,9 @@ export function RaffleLiveClient() {
               <p className="script-mark text-4xl text-[var(--gold-soft)] md:text-6xl">
                 Please stand by
               </p>
-              <p className="mt-3 max-w-xl text-base text-[var(--cream)]/85 md:text-lg">
-                The next prize draw will begin shortly. Scan the room QR or keep this
-                page open — no login needed.
+              <p className="led-raffle-copy mt-3">
+                The next prize draw will begin shortly. Scan the code on the right or
+                keep this page open — no login needed.
               </p>
             </div>
           )}
@@ -322,28 +333,36 @@ export function RaffleLiveClient() {
               </p>
             </div>
           )}
-        </div>
-
-        {snapshot && snapshot.previousWinners.length > 0 && phase === "waiting" && (
-          <div className="mt-8 border-t border-white/15 pt-4">
-            <p className="text-xs font-extrabold tracking-[0.18em] text-[var(--gold)] uppercase">
-              Previous winners
-            </p>
-            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-              {snapshot.previousWinners.slice(0, 8).map((w, i) => (
-                <li
-                  key={`${w.displayName}-${w.prizeName}-${i}`}
-                  className="rounded-xl bg-black/20 px-3 py-2 text-left text-sm"
-                >
-                  <span className="font-extrabold text-[var(--gold-soft)]">
-                    {w.displayName}
-                  </span>
-                  <span className="text-[var(--cream)]/75"> — {w.prizeName}</span>
-                </li>
-              ))}
-            </ul>
           </div>
-        )}
+
+          {snapshot && snapshot.previousWinners.length > 0 && phase === "waiting" && (
+            <div className="led-winners w-full">
+              <p className="text-[clamp(0.7rem,1vw,1.1rem)] font-extrabold tracking-[0.18em] text-[var(--gold)] uppercase">
+                Previous winners
+              </p>
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                {snapshot.previousWinners.slice(0, 6).map((w, i) => (
+                  <li
+                    key={`${w.displayName}-${w.prizeName}-${i}`}
+                    className="rounded-xl bg-black/20 px-3 py-2 text-left"
+                  >
+                    <span className="font-extrabold text-[var(--gold-soft)]">
+                      {w.displayName}
+                    </span>
+                    <span className="text-[var(--cream)]/75"> — {w.prizeName}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <LedQrPanel
+          heading="SCAN TO WATCH"
+          hint="Open the live raffle on your phone"
+          svg={qrSvg}
+          destination={raffleUrl}
+        />
       </div>
     </div>
   );

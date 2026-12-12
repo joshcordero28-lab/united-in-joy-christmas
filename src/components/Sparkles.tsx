@@ -1,4 +1,4 @@
-export function Sparkles() {
+export function Sparkles({ side }: { side?: "left" } = {}) {
   const dots = [
     { top: "10%", left: "14%", delay: "0s" },
     { top: "18%", left: "78%", delay: "0.6s" },
@@ -6,7 +6,7 @@ export function Sparkles() {
     { top: "68%", left: "10%", delay: "1.7s" },
     { top: "30%", left: "48%", delay: "2.2s" },
     { top: "55%", left: "62%", delay: "0.9s" },
-  ];
+  ].filter((d) => side !== "left" || Number.parseFloat(d.left) < 58);
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       {dots.map((d) => (
