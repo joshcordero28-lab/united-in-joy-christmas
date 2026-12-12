@@ -7,15 +7,16 @@ import {
   buildOrganizerPollView,
   ensureLivePollClosedIfExpired,
   generateLivePollPublicId,
+  LIVE_POLL_CHOICE_LABEL_MAX,
+  readLivePollJson,
 } from "@/lib/live-voting";
 
 const createSchema = z.object({
   title: z.string().trim().min(1).max(120),
   durationSeconds: z.number().int().min(5).max(60 * 60).optional(),
   choices: z
-    .array(z.string().trim().min(1).max(80))
+    .array(z.string().trim().min(1).max(LIVE_POLL_CHOICE_LABEL_MAX))
     .min(0)
-    .max(24)
     .optional(),
 });
 
@@ -61,8 +62,11 @@ export async function POST(request: Request) {
       return organizerOnly();
     }
 
-    const body = await request.json();
-    const parsed = createSchema.safeParse(body);
+    const parsedBody = await readLivePollJson(request);
+    if (!parsedBody.ok) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const parsed = createSchema.safeParse(parsedBody.body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid poll." }, { status: 400 });
     }

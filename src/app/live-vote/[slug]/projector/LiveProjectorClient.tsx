@@ -117,6 +117,7 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
       ? snapshot.result.winners.map((w) => w.id)
       : [];
   const showQr = phase !== "closed";
+  const manyChoices = (snapshot?.choices.length || 0) > 8;
 
   return (
     <div
@@ -142,20 +143,26 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
       </header>
 
       <div className="led-split">
-        <section className="led-main">
+        <section className={`led-main${manyChoices ? " led-main-many" : ""}`}>
           {phase === "waiting" && (
             <p className="brand-mark led-status">Voting will open shortly</p>
           )}
 
           {phase === "open" && snapshot && (
             <div>
-              <div className="mb-[clamp(0.6rem,1.6vh,1.6rem)] flex flex-wrap items-end gap-3">
+              <div
+                className={`${
+                  manyChoices ? "mb-2" : "mb-[clamp(0.6rem,1.6vh,1.6rem)]"
+                } flex flex-wrap items-end gap-3`}
+              >
                 <p className="led-countdown-label">Time remaining</p>
                 <LiveCountdown
                   serverNow={snapshot.serverNow}
                   closesAt={snapshot.closesAt}
                   remainingMs={snapshot.remainingMs}
-                  className="brand-mark led-countdown tabular-nums text-[var(--gold-bright)]"
+                  className={`brand-mark tabular-nums text-[var(--gold-bright)] ${
+                    manyChoices ? "led-countdown-compact" : "led-countdown"
+                  }`}
                   onExpire={() => void refresh()}
                 />
               </div>

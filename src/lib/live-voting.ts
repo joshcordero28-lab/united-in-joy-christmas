@@ -2,7 +2,56 @@ import { randomBytes } from "crypto";
 import { LivePollStatus, Prisma } from "@prisma/client";
 import { prisma } from "./db";
 
+/** Max characters per choice label (unchanged). There is no cap on how many choices a poll may have. */
+export const LIVE_POLL_CHOICE_LABEL_MAX = 80;
+
+/**
+ * Soft ceiling for Live Voting create/update JSON. 100 choices of 80-char labels
+ * is well under 20 KB; this only rejects runaway payloads.
+ */
+export const LIVE_POLL_JSON_MAX_BYTES = 1_000_000;
+
+export { DELETE_POLL_CONFIRM } from "./live-voting-copy";
+
 export type LivePollPhase = "draft" | "waiting" | "open" | "closed";
+
+export async function readLivePollJson(
+  request: Request,
+): Promise<{ ok: true; body: unknown } | { ok: false; status: number; error: string }> {
+  const declared = Number(request.headers.get("content-length") || "0");
+  if (Number.isFinite(declared) && declared > LIVE_POLL_JSON_MAX_BYTES) {
+    return { ok: false, status: 413, error: "Poll payload is too large." };
+  }
+  let text: string;
+  try {
+    text = await request.text();
+  } catch {
+    return { ok: false, status: 400, error: "Could not read poll payload." };
+  }
+  if (text.length > LIVE_POLL_JSON_MAX_BYTES) {
+    return { ok: false, status: 413, error: "Poll payload is too large." };
+  }
+  try {
+    return { ok: true, body: text ? JSON.parse(text) : {} };
+  } catch {
+    return { ok: false, status: 400, error: "Invalid JSON." };
+  }
+}
+
+/** Remove a poll and every choice/vote row. Safe if the poll is already gone. */
+export async function deleteLivePollCascade(pollId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.livePoll.findUnique({
+      where: { id: pollId },
+      select: { id: true },
+    });
+    if (!existing) return false;
+    await tx.livePollVote.deleteMany({ where: { pollId } });
+    await tx.livePollChoice.deleteMany({ where: { pollId } });
+    await tx.livePoll.delete({ where: { id: pollId } });
+    return true;
+  });
+}
 
 export type LivePollChoiceView = {
   id: string;

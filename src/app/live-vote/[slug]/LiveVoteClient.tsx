@@ -161,7 +161,7 @@ export function LiveVoteClient({ slug }: { slug: string }) {
   return (
     <div className="page-shell">
       <ClientSiteHeader />
-      <main className="mx-auto max-w-lg px-4 py-8">
+      <main className="mx-auto max-w-lg px-4 py-8 pb-28">
         <p className="text-sm font-extrabold tracking-wide text-[var(--green)]">
           Live Voting
         </p>
@@ -199,12 +199,21 @@ export function LiveVoteClient({ slug }: { slug: string }) {
                   Signed in as <strong>{me.fullName}</strong>
                 </p>
               )}
-              <fieldset disabled={votingLocked} className="space-y-2">
+              <fieldset
+                disabled={votingLocked}
+                className={`space-y-1.5 ${
+                  snapshot.choices.length > 8
+                    ? "max-h-[min(28rem,52vh)] overflow-y-auto overscroll-contain pr-1"
+                    : ""
+                }`}
+              >
                 <legend className="sr-only">Choices</legend>
-                {snapshot.choices.map((c) => (
+                {snapshot.choices.map((c, index) => (
                   <label
                     key={c.id}
-                    className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 ${
+                    className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 ${
+                      snapshot.choices.length > 8 ? "py-2" : "py-3"
+                    } ${
                       selected === c.id
                         ? "border-[var(--gold)] bg-[var(--cream-deep)]"
                         : "border-[var(--red)]/10 bg-white"
@@ -218,17 +227,22 @@ export function LiveVoteClient({ slug }: { slug: string }) {
                       onChange={() => setSelected(c.id)}
                       disabled={votingLocked}
                     />
+                    <span className="w-6 shrink-0 text-xs font-extrabold tabular-nums text-[var(--ink-soft)]">
+                      {index + 1}.
+                    </span>
                     <span className="font-extrabold text-[var(--ink)]">{c.label}</span>
                   </label>
                 ))}
               </fieldset>
-              <button
-                type="submit"
-                className="btn btn-primary w-full"
-                disabled={votingLocked || !selected || submitting}
-              >
-                {alreadyVoted ? "Vote submitted" : submitting ? "Submitting…" : "Submit Vote"}
-              </button>
+              <div className="sticky bottom-3 z-10 rounded-2xl bg-[var(--cream)]/95 p-2 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur-sm">
+                <button
+                  type="submit"
+                  className="btn btn-primary w-full"
+                  disabled={votingLocked || !selected || submitting}
+                >
+                  {alreadyVoted ? "Vote submitted" : submitting ? "Submitting…" : "Submit Vote"}
+                </button>
+              </div>
             </form>
           </div>
         )}

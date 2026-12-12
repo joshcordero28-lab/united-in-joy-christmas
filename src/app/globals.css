@@ -675,6 +675,12 @@ a {
   overflow: hidden;
 }
 
+.led-main-many {
+  justify-content: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .led-qr-panel,
 .led-closed-panel {
   min-width: 0;
@@ -752,6 +758,11 @@ a {
   line-height: 0.95;
 }
 
+.led-countdown-compact {
+  font-size: clamp(1.6rem, 3.4vw, 4.2rem) !important;
+  line-height: 0.95;
+}
+
 .led-vote-count {
   margin-top: clamp(0.5rem, 1.4vh, 1.2rem);
   font-size: clamp(0.95rem, 1.3vw, 1.6rem);
@@ -764,12 +775,34 @@ a {
   gap: clamp(0.35rem, 1.1vh, 1rem);
 }
 
+.led-stage .led-bars-dense,
+.led-stage .led-bars-compact {
+  display: grid;
+  gap: clamp(0.28rem, 0.7vh, 0.7rem) clamp(0.6rem, 1.1vw, 1.2rem);
+}
+
 .led-stage .led-bars li span {
   font-size: clamp(1.05rem, 2vw, 3.4rem);
 }
 
+.led-stage .led-bars-dense li span {
+  font-size: clamp(0.82rem, 1.25vw, 1.7rem);
+}
+
+.led-stage .led-bars-compact li span {
+  font-size: clamp(0.72rem, 1.05vw, 1.35rem);
+}
+
 .led-stage .led-bars .led-bar-track {
   height: clamp(0.55rem, 1.5vh, 1.35rem);
+}
+
+.led-stage .led-bars-dense .led-bar-track {
+  height: clamp(0.38rem, 0.9vh, 0.85rem);
+}
+
+.led-stage .led-bars-compact .led-bar-track {
+  height: clamp(0.28rem, 0.7vh, 0.62rem);
 }
 
 .led-result {
