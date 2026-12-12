@@ -27,6 +27,13 @@ export const VOTER_LOGIN_FAIL_WINDOW_MS = 15 * 60_000;
 export const LIVE_VOTE_PER_MIN = 900;
 
 /**
+ * Abuse ceiling for one live poll. Code-free voting cannot uniquely identify
+ * every phone; this still lets every registered guest (plus staff retries) vote
+ * once while blocking unbounded stuffing from rotated cookies.
+ */
+export const LIVE_VOTE_MAX_PER_POLL = EVENT_GUEST_CAPACITY + 150;
+
+/**
  * Live Voting snapshot polls.
  * Guest page polls every 1500ms while open (40/min). Projector polls every 1200ms.
  * 300 guests: 12,000/min, plus projector. 50% headroom → 18,000. Use 20,000.

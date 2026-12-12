@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
+import { invalidatePublicRaffleSnapshot } from "@/lib/raffle";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -21,6 +22,7 @@ export async function DELETE(_request: Request, { params }: Params) {
     }
 
     await prisma.raffleExclusion.delete({ where: { id } });
+    invalidatePublicRaffleSnapshot();
     await writeAudit({
       actorId: session.staffId,
       actorLabel: session.username,

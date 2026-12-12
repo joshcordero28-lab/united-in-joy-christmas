@@ -128,8 +128,7 @@ export async function POST(request: Request) {
             error:
               "It looks like you may already be registered for United in Joy Christmas 2026.",
             code: "possible_duplicate",
-            matchKind: dup.matchKind ?? null,
-            // Intentionally omit booking refs / tokens / other guests' PII.
+            // Intentionally omit matchKind, booking refs, tokens, and other guests' PII.
           },
           { status: 409 },
         );

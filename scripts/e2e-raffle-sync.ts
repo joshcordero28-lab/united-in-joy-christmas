@@ -39,7 +39,10 @@ async function api(
 
 async function main() {
   const orgUser = process.env.ORGANIZER_USERNAME || "organizer";
-  const orgPass = process.env.ORGANIZER_PASSWORD || "organizer-pass";
+  const orgPass = process.env.ORGANIZER_PASSWORD;
+  if (!orgPass) {
+    throw new Error("Set ORGANIZER_PASSWORD before running this script.");
+  }
   const jar: Jar = new Map();
   const login = await api("/api/auth/staff/login", {
     method: "POST",
