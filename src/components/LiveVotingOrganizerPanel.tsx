@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { formatDuration, LiveCountdown } from "@/components/LiveCountdown";
 import { GuideHelpLink } from "@/components/guide/GuideHelpLink";
 import { SaveQrButton } from "@/components/SaveQrButton";
@@ -91,6 +91,10 @@ export function LiveVotingOrganizerPanel({
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [panelError, setPanelError] = useState<string | null>(null);
+  // Dashboard refreshes recreate onError/onMessage and reload this panel.
+  // Keep a New poll draft from being replaced by the first saved poll.
+  const composingNewPoll = useRef(false);
 
   const selected = polls.find((p) => p.id === selectedId) || null;
 
@@ -104,6 +108,7 @@ export function LiveVotingOrganizerPanel({
     const next = (data.polls || []) as PollView[];
     setPolls(next);
     setSelectedId((prev) => {
+      if (composingNewPoll.current) return null;
       if (prev && next.some((p) => p.id === prev)) return prev;
       return next[0]?.id ?? null;
     });
@@ -168,12 +173,37 @@ export function LiveVotingOrganizerPanel({
   }, [selected?.id, selected?.phase, load]);
 
   function durationSecondsFromInputs() {
-    return Math.max(5, Math.floor(minutes) * 60 + Math.floor(seconds));
+    return Math.min(60 * 60, Math.max(5, Math.floor(minutes) * 60 + Math.floor(seconds)));
+  }
+
+  function choiceProblem(labels: string[]) {
+    const tooLong = labels
+      .map((label, index) => (label.length > 80 ? index + 1 : null))
+      .filter((index): index is number => index !== null);
+    if (tooLong.length) {
+      return `Choice ${tooLong.join(", ")} ${tooLong.length === 1 ? "is" : "are"} longer than 80 characters. Shorten ${tooLong.length === 1 ? "it" : "them"} and try again.`;
+    }
+    if ((title.trim() || "New Live Poll").length > 120) {
+      return "Poll title must be 120 characters or fewer.";
+    }
+    return null;
+  }
+
+  function showPanelError(message: string) {
+    setPanelError(message);
+    onError(message);
   }
 
   async function createPoll(e: FormEvent) {
     e.preventDefault();
+    const labels = choices.map((c) => c.label.trim()).filter(Boolean);
+    const problem = choiceProblem(labels);
+    if (problem) {
+      showPanelError(problem);
+      return;
+    }
     setBusy(true);
+    setPanelError(null);
     try {
       const res = await fetch("/api/organizer/live-voting", {
         method: "POST",
@@ -181,14 +211,16 @@ export function LiveVotingOrganizerPanel({
         body: JSON.stringify({
           title: title.trim() || "New Live Poll",
           durationSeconds: durationSecondsFromInputs(),
-          choices: choices.map((c) => c.label.trim()).filter(Boolean),
+          choices: labels,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        onError(data.error || "Could not create poll.");
+        showPanelError(data.error || "Could not create poll.");
         return;
       }
+      composingNewPoll.current = false;
+      setPanelError(null);
       onMessage("Live poll created.");
       await load();
       setSelectedId(data.poll.id);
@@ -199,7 +231,14 @@ export function LiveVotingOrganizerPanel({
 
   async function saveDraft() {
     if (!selected || selected.status !== "DRAFT") return;
+    const labels = choices.map((c) => c.label.trim()).filter(Boolean);
+    const problem = choiceProblem(labels);
+    if (problem) {
+      showPanelError(problem);
+      return;
+    }
     setBusy(true);
+    setPanelError(null);
     try {
       const res = await fetch(`/api/organizer/live-voting/${selected.id}`, {
         method: "PATCH",
@@ -218,7 +257,7 @@ export function LiveVotingOrganizerPanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        onError(data.error || "Could not save poll.");
+        showPanelError(data.error || "Could not save poll.");
         return;
       }
       onMessage("Poll saved.");
@@ -230,7 +269,14 @@ export function LiveVotingOrganizerPanel({
 
   async function startPoll() {
     if (!selected || selected.status !== "DRAFT") return;
+    const labels = choices.map((c) => c.label.trim()).filter(Boolean);
+    const problem = choiceProblem(labels);
+    if (problem) {
+      showPanelError(problem);
+      return;
+    }
     setBusy(true);
+    setPanelError(null);
     try {
       const saveRes = await fetch(`/api/organizer/live-voting/${selected.id}`, {
         method: "PATCH",
@@ -249,7 +295,7 @@ export function LiveVotingOrganizerPanel({
       });
       const saveData = await saveRes.json();
       if (!saveRes.ok) {
-        onError(saveData.error || "Could not save poll before start.");
+        showPanelError(saveData.error || "Could not save poll before start.");
         return;
       }
 
@@ -258,7 +304,7 @@ export function LiveVotingOrganizerPanel({
       });
       const data = await res.json();
       if (!res.ok) {
-        onError(data.error || "Could not start voting.");
+        showPanelError(data.error || "Could not start voting.");
         return;
       }
       onMessage("Voting started.");
@@ -369,6 +415,8 @@ export function LiveVotingOrganizerPanel({
             className="btn btn-secondary !min-h-10 w-full !px-3 !text-sm"
             disabled={busy}
             onClick={() => {
+              composingNewPoll.current = true;
+              setPanelError(null);
               setSelectedId(null);
               setTitle("");
               setMinutes(1);
@@ -391,7 +439,11 @@ export function LiveVotingOrganizerPanel({
                       ? "border-[var(--gold)] bg-[var(--cream-deep)]"
                       : "border-[var(--red)]/10 bg-white"
                   }`}
-                  onClick={() => setSelectedId(p.id)}
+                  onClick={() => {
+                    composingNewPoll.current = false;
+                    setPanelError(null);
+                    setSelectedId(p.id);
+                  }}
                 >
                   <span className="font-extrabold text-[var(--ink)]">{p.title}</span>
                   <span className="mt-0.5 block text-xs text-[var(--ink-soft)]">
@@ -545,6 +597,12 @@ export function LiveVotingOrganizerPanel({
                 </p>
               )}
             </div>
+
+            {panelError && (
+              <p className="text-sm font-semibold text-[var(--red)]" role="alert">
+                {panelError}
+              </p>
+            )}
 
             <div className="flex flex-wrap gap-2">
               {!selected && (

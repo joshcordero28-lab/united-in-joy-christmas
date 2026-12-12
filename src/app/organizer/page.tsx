@@ -184,6 +184,14 @@ export default function OrganizerPage() {
   >([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const onLiveVotingMessage = useCallback((msg: string) => {
+    setMessage(msg);
+    setError(null);
+  }, []);
+  const onLiveVotingError = useCallback((msg: string) => {
+    setError(msg);
+    setMessage(null);
+  }, []);
   const [copied, setCopied] = useState<string | null>(null);
   const [dupClusters, setDupClusters] = useState<
     {
@@ -1503,14 +1511,8 @@ export default function OrganizerPage() {
         </section>
 
         <LiveVotingOrganizerPanel
-          onMessage={(msg) => {
-            setMessage(msg);
-            setError(null);
-          }}
-          onError={(msg) => {
-            setError(msg);
-            setMessage(null);
-          }}
+          onMessage={onLiveVotingMessage}
+          onError={onLiveVotingError}
         />
 
         <RaffleOrganizerPanel
