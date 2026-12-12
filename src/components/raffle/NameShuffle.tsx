@@ -28,10 +28,16 @@ export function NameShuffle({
 }: Props) {
   const names = useMemo(() => {
     const base = pool.length > 0 ? pool : ["Guest", "Friend", "Neighbor", "Joy"];
-    // Ensure winner appears in the visual pool without implying selection.
-    if (winnerName && !base.includes(winnerName)) return [...base, winnerName];
+    // The winner's full name joins the reel only after the reveal phase.
+    if (
+      (phase === "reveal" || phase === "confirmed") &&
+      winnerName &&
+      !base.includes(winnerName)
+    ) {
+      return [...base, winnerName];
+    }
     return base;
-  }, [pool, winnerName]);
+  }, [pool, winnerName, phase]);
 
   const [display, setDisplay] = useState(names[0] || "…");
 
@@ -53,17 +59,11 @@ export function NameShuffle({
       const interval = 40 + progress * progress * 420;
       if (now - lastSwitch >= interval) {
         lastSwitch = now;
-        if (progress > 0.92 && winnerName) {
-          setDisplay(winnerName);
-        } else {
-          const idx = Math.floor(Math.random() * names.length);
-          setDisplay(names[idx] || "…");
-        }
+        const idx = Math.floor(Math.random() * names.length);
+        setDisplay(names[idx] || "…");
       }
       if (progress < 1) {
         raf = requestAnimationFrame(tick);
-      } else if (winnerName) {
-        setDisplay(winnerName);
       }
     }
 

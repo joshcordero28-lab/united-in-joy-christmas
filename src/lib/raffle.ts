@@ -34,10 +34,23 @@ export function clampCountdownMs(ms: number, totalMs: number): number {
 
 /**
  * Public display name — same as ticket / check-in (fullName).
- * Never expose email, phone, tokens, or internal ids on public payloads.
+ * Used for a revealed winner. Never expose email, phone, tokens, or internal ids.
  */
 export function publicDisplayName(fullName: string): string {
   return fullName.trim() || "Guest";
+}
+
+/**
+ * Shuffle label for the public LED screen.
+ * First name plus last initial, so the reel can move without listing full names.
+ * A one-word name stays as that first name.
+ */
+export function publicShuffleLabel(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "Guest";
+  if (parts.length === 1) return parts[0];
+  const initial = parts[parts.length - 1]!.slice(0, 1).toUpperCase();
+  return `${parts[0]} ${initial}.`;
 }
 
 export type RaffleVisualPhase =
@@ -82,7 +95,7 @@ export type PublicRaffleSnapshot = {
   serverNow: string;
   phase: RaffleVisualPhase;
   eligibleCount: number;
-  /** Display names only — for visual shuffle (never codes/contact/ids). */
+  /** Masked labels only — first name and last initial, for the visual shuffle. */
   shuffleNames: string[];
   currentPrize: PublicPrizeView | null;
   activeDraw: PublicDrawView | null;
@@ -343,7 +356,7 @@ export async function buildPublicSnapshot(
     serverNow: now.toISOString(),
     phase: activeView?.phase ?? "waiting",
     eligibleCount: eligible.length,
-    shuffleNames: eligible.map((e) => publicDisplayName(e.fullName)),
+    shuffleNames: eligible.map((e) => publicShuffleLabel(e.fullName)),
     currentPrize,
     activeDraw: activeView,
     previousWinners: previous.map((d) => ({

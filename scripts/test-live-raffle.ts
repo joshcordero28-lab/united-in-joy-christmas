@@ -267,7 +267,33 @@ async function main() {
       (a) => a.fullName,
     );
     assert(!names.some((n) => n.startsWith("Raffle Cancelled")), "removed excluded");
+    const publicBeforeDraw = await req("/api/raffle/live");
+    const shuffle = (publicBeforeDraw.json.shuffleNames as string[]) || [];
+    const soloName = await prisma.attendee.findUniqueOrThrow({
+      where: { id: soloId! },
+      select: { fullName: true },
+    });
+    assert(
+      !shuffle.includes(soloName.fullName),
+      "public shuffle must not list the full guest name",
+    );
+    const soloParts = soloName.fullName.trim().split(/\s+/);
+    const soloMask =
+      soloParts.length < 2
+        ? soloParts[0]
+        : `${soloParts[0]} ${soloParts[soloParts.length - 1]!.slice(0, 1).toUpperCase()}.`;
+    assert(shuffle.includes(soloMask!), `public shuffle should include ${soloMask}`);
+    const desk = await req("/api/organizer/raffle", { jar: org });
+    const deskNames = ((desk.json.eligiblePreview as { fullName: string }[]) || []).map(
+      (a) => a.fullName,
+    );
+    assert(deskNames.length > 0, "organizer desk preview still returns eligible guests");
+    assert(
+      deskNames.some((n) => n.trim().split(/\s+/).length >= 2 && !/ [A-Z]\.$/.test(n)),
+      "organizer desk preview still shows full names",
+    );
     pass("eligibility: checked-in only; cancelled excluded; group individuals count");
+    pass("public shuffle masks names; organizer desk preview stays full");
 
     // Start draw
     const key1 = `draw-key-${Date.now()}-a`;
