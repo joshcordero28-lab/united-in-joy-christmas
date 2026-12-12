@@ -45,7 +45,7 @@ async function main() {
     jar,
     body: JSON.stringify({
       username: process.env.ORGANIZER_USERNAME || "organizer",
-      password: process.env.ORGANIZER_PASSWORD || "organizer-pass",
+      password: process.env.ORGANIZER_PASSWORD || "",
       stationId: "media-capture",
     }),
   });

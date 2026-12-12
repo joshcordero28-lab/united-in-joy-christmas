@@ -237,6 +237,18 @@ async function main() {
     pass("Staff cannot close poll");
   }
 
+  // Vote without the auth handshake must not mint a cookie or count.
+  {
+    const stranger: Jar = new Map();
+    const { res, json } = await req(`/api/live-voting/${poll.publicId}/vote`, {
+      method: "POST",
+      jar: stranger,
+      body: JSON.stringify({ choiceId: choiceA.id }),
+    });
+    assert(res.status === 401, `Vote without device cookie: ${JSON.stringify(json)}`);
+    pass("Vote without device cookie is rejected");
+  }
+
   // --- Code-free device vote ---
   const deviceA: Jar = new Map();
   {
@@ -391,6 +403,8 @@ async function main() {
       jar: orgJar,
     });
 
+    await req(`/api/live-voting/${vPoll.publicId}/auth`, { jar: phone1 });
+    await req(`/api/live-voting/${vPoll.publicId}/auth`, { jar: phone2 });
     const { res: v1 } = await req(`/api/live-voting/${vPoll.publicId}/vote`, {
       method: "POST",
       jar: phone1,

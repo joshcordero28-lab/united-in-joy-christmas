@@ -6,9 +6,13 @@ import { getVoterSession } from "@/lib/session";
 import { getEventConfig } from "@/lib/event";
 import { writeAudit } from "@/lib/audit";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { LIVE_VOTE_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
+import {
+  LIVE_VOTE_MAX_PER_POLL,
+  LIVE_VOTE_PER_MIN,
+  RATE_WINDOW_MS,
+} from "@/lib/event-limits";
 import { attendeeIsEligible } from "@/lib/vote-entitlements";
-import { ensureLiveDeviceToken } from "@/lib/live-device-session";
+import { getExistingLiveDeviceToken } from "@/lib/live-device-session";
 import {
   deriveLivePollPhase,
   ensureLivePollClosedIfExpiredByPublicId,
@@ -60,7 +64,14 @@ export async function POST(request: Request, { params }: Params) {
       return NextResponse.json({ error: "Invalid vote." }, { status: 400 });
     }
 
-    const { tokenHash } = await ensureLiveDeviceToken(poll.publicId);
+    const device = await getExistingLiveDeviceToken(poll.publicId);
+    if (!device) {
+      return NextResponse.json(
+        { error: "Open the voting page first, then try again." },
+        { status: 401 },
+      );
+    }
+    const { tokenHash } = device;
 
     const session = await getVoterSession();
     let verifiedVoterId: string | null = null;
@@ -147,6 +158,13 @@ export async function POST(request: Request, { params }: Params) {
           if (existingVoter) {
             return { status: 409 as const, error: "You already voted in this poll." };
           }
+        }
+
+        const voteCount = await tx.livePollVote.count({
+          where: { pollId: fresh.id },
+        });
+        if (voteCount >= LIVE_VOTE_MAX_PER_POLL) {
+          return { status: 429 as const, error: "Voting is full for this poll." };
         }
 
         const vote = await tx.livePollVote.create({

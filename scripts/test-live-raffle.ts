@@ -133,9 +133,12 @@ async function main() {
   const pass = (m: string) => results.push(`PASS: ${m}`);
 
   const organizerUser = process.env.ORGANIZER_USERNAME || "organizer";
-  const organizerPass = process.env.ORGANIZER_PASSWORD || "organizer-pass";
+  const organizerPass = process.env.ORGANIZER_PASSWORD;
   const staffUser = process.env.STAFF_USERNAME || "staff";
-  const staffPass = process.env.STAFF_PASSWORD || "staff-pass";
+  const staffPass = process.env.STAFF_PASSWORD;
+  if (!organizerPass || !staffPass) {
+    throw new Error("ORGANIZER_PASSWORD and STAFF_PASSWORD must be set.");
+  }
 
   // Unit: RNG fairness helper + display name + clamp
   {
@@ -282,7 +285,14 @@ async function main() {
       soloParts.length < 2
         ? soloParts[0]
         : `${soloParts[0]} ${soloParts[soloParts.length - 1]!.slice(0, 1).toUpperCase()}.`;
-    assert(shuffle.includes(soloMask!), `public shuffle should include ${soloMask}`);
+    assert(
+      !shuffle.includes(soloMask!),
+      `public shuffle must not list ${soloMask}`,
+    );
+    assert(
+      shuffle.every((label) => /^Guest \d+$/.test(label)),
+      "public shuffle labels are anonymous placeholders",
+    );
     const desk = await req("/api/organizer/raffle", { jar: org });
     const deskNames = ((desk.json.eligiblePreview as { fullName: string }[]) || []).map(
       (a) => a.fullName,

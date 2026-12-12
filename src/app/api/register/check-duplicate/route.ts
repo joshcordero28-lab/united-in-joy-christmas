@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { findPossibleDuplicate } from "@/lib/duplicate-check";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { RATE_WINDOW_MS, REGISTER_DUP_PER_MIN } from "@/lib/event-limits";
 
 const schema = z.object({
   managerName: z.string().trim().min(2).max(80).optional(),
@@ -15,13 +15,18 @@ const schema = z.object({
 });
 
 /**
- * Soft duplicate probe for the registration UI.
- * Never returns booking refs, tokens, or other guests' private details.
+ * Registration UI still calls this before submit.
+ * Do not confirm whether an email, phone, or name is already registered —
+ * that check happens only on the actual registration POST.
  */
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
-    const limited = await rateLimit(`register-dup:${ip}`, 450, 60_000);
+    const limited = await rateLimit(
+      `register-dup:${ip}`,
+      REGISTER_DUP_PER_MIN,
+      RATE_WINDOW_MS,
+    );
     if (!limited.ok) {
       return NextResponse.json({ error: "Too many attempts." }, { status: 429 });
     }
@@ -32,19 +37,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid details." }, { status: 400 });
     }
 
-    const result = await findPossibleDuplicate({
-      fullName: parsed.data.managerName || parsed.data.fullName,
-      email: parsed.data.email,
-      phone: parsed.data.phone,
-      attendeeNames: parsed.data.attendees?.map((a) => a.fullName),
-    });
-
     return NextResponse.json({
-      possibleDuplicate: result.possibleDuplicate,
-      matchKind: result.matchKind ?? null,
-      message: result.possibleDuplicate
-        ? "It looks like you may already be registered for United in Joy Christmas 2026."
-        : null,
+      possibleDuplicate: false,
+      message: null,
     });
   } catch (err) {
     console.error("duplicate check failed", err);
