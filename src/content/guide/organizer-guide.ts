@@ -273,7 +273,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           title: "Projector",
-          body: "Open projector shows live tallies for the room display. On the projector, a large SCAN TO VOTE QR sits on the right while voting is waiting or open. When voting closes, that QR is replaced with Voting Closed. The QR is the same guest vote link as Links & QR.",
+          body: "Open projector shows the live Top 3 for the room display, with the countdown, vote total, and a large SCAN TO VOTE QR on the right while voting is waiting or open. The board shows only the three choices with the most votes. A tie is labeled and is never announced as a winner. When voting closes, that QR is replaced with Voting Closed and the left side shows Final Results. The QR is the same guest vote link as Links & QR.",
         },
         {
           title: "Duplicate-vote prevention",
@@ -281,7 +281,7 @@ export const organizerGuide: GuideDocument = {
         },
         {
           title: "Close & announce",
-          body: "Close Voting Now ends early, or wait for the timer. Results show Winner: …, Tie: …, or No votes cast. Use Duplicate for new round for the next heat.",
+          body: "Close Voting Now ends early, or wait for the timer. The organizer Live status still lists every choice. The projector shows Final Results and, only when one choice is clearly first, a short gold celebration. A tie stays a tie. Use Duplicate for new round for the next heat.",
         },
         {
           title: "Delete a poll",

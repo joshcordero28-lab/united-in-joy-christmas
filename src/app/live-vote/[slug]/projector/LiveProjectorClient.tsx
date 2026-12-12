@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { LedQrPanel } from "@/components/LedQrPanel";
-import { LiveCountdown } from "@/components/LiveCountdown";
-import { LiveVoteBars } from "@/components/LiveVoteBars";
+import { ProjectorCountdown } from "@/components/ProjectorCountdown";
+import { GoldConfetti } from "@/components/raffle/GoldConfetti";
+import { Top3Leaderboard } from "@/components/Top3Leaderboard";
 import { projectorQrSvg, projectorVoteDestination } from "@/lib/projector-qr";
+import { acceptProjectorSnapshot } from "@/lib/projector-top3";
 import { clockOffsetMs, type ClockSample } from "@/lib/server-clock";
 
 type Phase = "waiting" | "open" | "closed";
@@ -26,8 +28,32 @@ type Snapshot = {
   } | null;
 };
 
-const POLL_OPEN_MS = 1200;
+/** Faster than 1s so hall updates stay inside the one-second target. */
+const POLL_OPEN_MS = 900;
 const POLL_IDLE_MS = 2500;
+
+const ProjectorStatus = memo(function ProjectorStatus({
+  phase,
+  totalVotes,
+}: {
+  phase: Phase;
+  totalVotes: number;
+}) {
+  const label =
+    phase === "waiting"
+      ? "Voting will open shortly"
+      : phase === "open"
+        ? "Voting open"
+        : "Voting Closed";
+  return (
+    <div className="led-status-row" data-testid="projector-status" data-phase={phase}>
+      <p className="brand-mark led-status-chip">{label}</p>
+      <p className="led-vote-count" data-testid="projector-total-votes">
+        {totalVotes} vote{totalVotes === 1 ? "" : "s"} received
+      </p>
+    </div>
+  );
+});
 
 export function LiveProjectorClient({ slug }: { slug: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -36,7 +62,10 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
   const [notFound, setNotFound] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [clock, setClock] = useState<ClockSample | null>(null);
+  const [confetti, setConfetti] = useState(false);
   const snapshotSeq = useRef(0);
+  const acceptedRef = useRef<Snapshot | null>(null);
+  const confettiFired = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async () => {
@@ -55,6 +84,8 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
     if (!res.ok) return;
     const data = (await res.json()) as Snapshot;
     if (seq !== snapshotSeq.current) return;
+    if (!acceptProjectorSnapshot(acceptedRef.current, data)) return;
+    acceptedRef.current = data;
     setClock(
       clockOffsetMs({
         serverNowMs: new Date(data.serverNow).getTime(),
@@ -135,6 +166,22 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
 
+  const phase = snapshot?.phase || "waiting";
+  const confirmedWinner =
+    phase === "closed" && snapshot?.result?.kind === "winner" && snapshot.result.winners.length === 1;
+
+  useEffect(() => {
+    if (!confirmedWinner || confettiFired.current) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      confettiFired.current = true;
+      return;
+    }
+    confettiFired.current = true;
+    setConfetti(true);
+    const timer = window.setTimeout(() => setConfetti(false), 2400);
+    return () => window.clearTimeout(timer);
+  }, [confirmedWinner]);
+
   async function toggleFullscreen() {
     const el = rootRef.current;
     if (!el) return;
@@ -153,13 +200,7 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
     );
   }
 
-  const phase = snapshot?.phase || "waiting";
-  const highlightIds =
-    phase === "closed" && snapshot?.result && snapshot.result.kind !== "no_votes"
-      ? snapshot.result.winners.map((w) => w.id)
-      : [];
   const showQr = phase !== "closed";
-  const manyChoices = (snapshot?.choices.length || 0) > 8;
 
   return (
     <div
@@ -172,9 +213,10 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
           "radial-gradient(ellipse 900px 500px at 15% 0%, rgba(232,185,35,0.22), transparent 55%), radial-gradient(ellipse 700px 480px at 40% 100%, rgba(22,91,51,0.35), transparent 50%)",
       }}
     >
+      <GoldConfetti active={confetti} maxXRatio={0.58} />
       <header className="led-header">
         <div>
-          <p className="led-kicker">Live Voting</p>
+          <p className="led-kicker">United in Joy Christmas 2026 · Live Voting</p>
           <h1 className="brand-mark led-title">{snapshot?.title || "Loading…"}</h1>
         </div>
         <div className="led-controls">
@@ -185,67 +227,39 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
       </header>
 
       <div className="led-split">
-        <section className={`led-main${manyChoices ? " led-main-many" : ""}`}>
-          {phase === "waiting" && (
-            <p className="brand-mark led-status">Voting will open shortly</p>
-          )}
+        <section className="led-main led-main-top3">
+          <ProjectorStatus phase={phase} totalVotes={snapshot?.totalVotes ?? 0} />
 
           {phase === "open" && snapshot && (
-            <div>
-              <div
-                className={`${
-                  manyChoices ? "mb-2" : "mb-[clamp(0.6rem,1.6vh,1.6rem)]"
-                } flex flex-wrap items-end gap-3`}
-              >
-                <p className="led-countdown-label">Time remaining</p>
-                <LiveCountdown
-                  serverNow={snapshot.serverNow}
-                  closesAt={snapshot.closesAt}
-                  remainingMs={snapshot.remainingMs}
-                  clock={clock}
-                  className={`brand-mark tabular-nums text-[var(--gold-bright)] ${
-                    manyChoices ? "led-countdown-compact" : "led-countdown"
-                  }`}
-                  onExpire={() => void refresh()}
-                  onResync={() => void refresh()}
-                />
-              </div>
-              <LiveVoteBars choices={snapshot.choices} large led />
-              <p className="led-vote-count">
-                {snapshot.totalVotes} vote{snapshot.totalVotes === 1 ? "" : "s"} counted
-              </p>
-            </div>
+            <ProjectorCountdown
+              serverNow={snapshot.serverNow}
+              closesAt={snapshot.closesAt}
+              remainingMs={snapshot.remainingMs}
+              clock={clock}
+              onExpire={() => void refresh()}
+              onResync={() => void refresh()}
+            />
           )}
 
           {phase === "closed" && snapshot && (
-            <div>
-              <p className="brand-mark led-result">
+            <div className="led-final-banner" data-testid="final-results">
+              <p className="brand-mark led-result">Final Results</p>
+              <p className="led-final-detail">
                 {snapshot.result?.kind === "no_votes" && "No votes cast"}
-                {snapshot.result?.kind === "tie" && "Tie"}
+                {snapshot.result?.kind === "tie" &&
+                  `Tie: ${snapshot.result.winners.map((w) => w.label).join(" · ")}`}
                 {snapshot.result?.kind === "winner" &&
                   `Winner: ${snapshot.result.winners[0]?.label || ""}`}
               </p>
-              {snapshot.result?.kind === "winner" && (
-                <p className="mt-2 text-[clamp(1.1rem,1.8vw,2rem)] font-extrabold text-[var(--cream)]">
-                  {snapshot.result.winners[0]?.votes ?? 0} votes
-                </p>
-              )}
-              {snapshot.result?.kind === "tie" && (
-                <p className="mt-2 text-[clamp(1rem,1.5vw,1.6rem)] text-[var(--cream)]">
-                  {snapshot.result.winners
-                    .map((w) => `${w.label} (${w.votes})`)
-                    .join(" · ")}
-                </p>
-              )}
-              <div className="mt-[clamp(0.6rem,1.8vh,1.6rem)]">
-                <LiveVoteBars
-                  choices={snapshot.choices}
-                  highlightIds={highlightIds}
-                  large
-                  led
-                />
-              </div>
             </div>
+          )}
+
+          {snapshot && (
+            <Top3Leaderboard
+              choices={snapshot.choices}
+              totalVotes={snapshot.totalVotes}
+              frozen={phase === "closed"}
+            />
           )}
         </section>
 
@@ -259,7 +273,7 @@ export function LiveProjectorClient({ slug }: { slug: string }) {
         ) : (
           <aside className="led-closed-panel" data-testid="voting-closed">
             <p className="led-qr-heading">Voting Closed</p>
-            <p className="led-qr-hint">Results are shown on the left</p>
+            <p className="led-qr-hint">Final results are shown on the left</p>
           </aside>
         )}
       </div>
