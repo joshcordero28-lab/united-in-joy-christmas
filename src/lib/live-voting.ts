@@ -163,6 +163,14 @@ export function remainingMsForPoll(
  * Persist CLOSED when the timer has elapsed while status is still OPEN.
  * Safe to call on every read/vote — idempotent.
  */
+/** Serialize vote, close, and start against the same poll row. */
+export async function lockLivePollRow(
+  tx: Prisma.TransactionClient,
+  pollId: string,
+): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "LivePoll" WHERE id = ${pollId} FOR UPDATE`;
+}
+
 export async function ensureLivePollClosedIfExpired(
   pollId: string,
   db: Prisma.TransactionClient | typeof prisma = prisma,
@@ -181,9 +189,17 @@ export async function ensureLivePollClosedIfExpired(
     poll.closesAt &&
     now.getTime() >= poll.closesAt.getTime()
   ) {
-    const updated = await db.livePoll.update({
-      where: { id: poll.id },
+    // Conditional update so a concurrent manual close keeps its own closesAt.
+    await db.livePoll.updateMany({
+      where: {
+        id: poll.id,
+        status: LivePollStatus.OPEN,
+        closesAt: { lte: now },
+      },
       data: { status: LivePollStatus.CLOSED },
+    });
+    const updated = await db.livePoll.findUnique({
+      where: { id: poll.id },
       include: {
         choices: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
       },

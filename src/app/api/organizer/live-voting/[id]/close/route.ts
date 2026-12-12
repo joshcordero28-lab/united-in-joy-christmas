@@ -6,6 +6,7 @@ import { writeAudit } from "@/lib/audit";
 import {
   buildOrganizerPollView,
   ensureLivePollClosedIfExpired,
+  lockLivePollRow,
 } from "@/lib/live-voting";
 
 type Params = { params: Promise<{ id: string }> };
@@ -35,28 +36,45 @@ export async function POST(_request: Request, { params }: Params) {
       return NextResponse.json({ poll: await buildOrganizerPollView(poll) });
     }
 
-    const now = new Date();
-    const updated = await prisma.livePoll.update({
-      where: { id },
-      data: {
-        status: LivePollStatus.CLOSED,
-        closesAt: now,
-      },
-      include: {
-        choices: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      await lockLivePollRow(tx, id);
+      // Stamp the close after the lock so in-flight votes that already committed
+      // are not recorded as later than closesAt.
+      const now = new Date();
+      const fresh = await tx.livePoll.findUnique({
+        where: { id },
+        include: {
+          choices: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+        },
+      });
+      if (!fresh) return null;
+      if (fresh.status !== LivePollStatus.OPEN) return { poll: fresh, now };
+      const poll = await tx.livePoll.update({
+        where: { id },
+        data: {
+          status: LivePollStatus.CLOSED,
+          closesAt: now,
+        },
+        include: {
+          choices: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+        },
+      });
+      return { poll, now };
     });
+    if (!updated) {
+      return NextResponse.json({ error: "Poll not found." }, { status: 404 });
+    }
 
     await writeAudit({
       actorId: session.staffId,
       actorLabel: session.username,
       action: "live_poll.close",
       entityType: "LivePoll",
-      entityId: updated.id,
-      detail: `closedAt=${now.toISOString()}; early=true`,
+      entityId: updated.poll.id,
+      detail: `closedAt=${updated.now.toISOString()}; early=true`,
     });
 
-    return NextResponse.json({ poll: await buildOrganizerPollView(updated, now) });
+    return NextResponse.json({ poll: await buildOrganizerPollView(updated.poll, updated.now) });
   } catch (err) {
     console.error("live-voting close failed", err);
     return NextResponse.json({ error: "Failed." }, { status: 500 });

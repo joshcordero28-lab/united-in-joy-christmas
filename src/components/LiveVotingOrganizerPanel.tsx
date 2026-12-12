@@ -5,6 +5,7 @@ import { formatDuration, LiveCountdown } from "@/components/LiveCountdown";
 import { GuideHelpLink } from "@/components/guide/GuideHelpLink";
 import { SaveQrButton } from "@/components/SaveQrButton";
 import { DELETE_POLL_CONFIRM } from "@/lib/live-voting-copy";
+import { clockOffsetMs, type ClockSample } from "@/lib/server-clock";
 
 type ChoiceView = {
   id: string;
@@ -98,15 +99,36 @@ export function LiveVotingOrganizerPanel({
   const editorDirty = useRef(false);
 
   const selected = polls.find((p) => p.id === selectedId) || null;
+  const [clock, setClock] = useState<ClockSample | null>(null);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
 
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    const requestStartedPerf = performance.now();
     const res = await fetch("/api/organizer/live-voting", { cache: "no-store" });
+    const responseReceivedPerf = performance.now();
+    const responseReceivedAtMs = Date.now();
+    if (seq !== loadSeq.current) return;
     if (!res.ok) {
       if (res.status === 403) onError("Organizer only.");
       return;
     }
     const data = await res.json();
+    if (seq !== loadSeq.current) return;
     const next = (data.polls || []) as PollView[];
+    const selectedNow = next.find((p) => p.id === selectedIdRef.current) || next[0];
+    if (selectedNow?.serverNow) {
+      setClock(
+        clockOffsetMs({
+          serverNowMs: new Date(selectedNow.serverNow).getTime(),
+          requestStartedPerf,
+          responseReceivedPerf,
+          responseReceivedAtMs,
+        }),
+      );
+    }
     setPolls(next);
     setSelectedId((prev) => {
       if (composingNewPoll.current) return null;
@@ -174,6 +196,26 @@ export function LiveVotingOrganizerPanel({
     }, selected.phase === "open" ? 2000 : 4000);
     return () => clearInterval(timer);
   }, [selected?.id, selected?.phase, load]);
+
+  useEffect(() => {
+    const resync = () => {
+      if (document.visibilityState === "hidden") return;
+      void load();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") resync();
+    };
+    window.addEventListener("online", resync);
+    window.addEventListener("pageshow", resync);
+    window.addEventListener("focus", resync);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("online", resync);
+      window.removeEventListener("pageshow", resync);
+      window.removeEventListener("focus", resync);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [load]);
 
   function durationSecondsFromInputs() {
     return Math.min(60 * 60, Math.max(5, Math.floor(minutes) * 60 + Math.floor(seconds)));
@@ -772,8 +814,10 @@ export function LiveVotingOrganizerPanel({
                       serverNow={selected.serverNow}
                       closesAt={selected.closesAt}
                       remainingMs={selected.remainingMs}
+                      clock={clock}
                       className="brand-mark text-2xl tabular-nums text-[var(--red)]"
                       onExpire={() => void load()}
+                      onResync={() => void load()}
                     />
                   </p>
                 )}

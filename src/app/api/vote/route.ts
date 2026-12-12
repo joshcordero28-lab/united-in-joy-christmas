@@ -4,7 +4,11 @@ import { VoteCastBy } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getVoterSession } from "@/lib/session";
 import { getEventConfig } from "@/lib/event";
-import { getPublicVotingGate } from "@/lib/voting-public";
+import {
+  getPublicVotingGate,
+  lockEventConfigRow,
+  talentVotingAcceptsBallots,
+} from "@/lib/voting-public";
 import { writeAudit } from "@/lib/audit";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import {
@@ -55,6 +59,10 @@ export async function POST(request: Request) {
 
     try {
       const result = await prisma.$transaction(async (tx) => {
+        await lockEventConfigRow(tx);
+        if (!(await talentVotingAcceptsBallots(tx))) {
+          return { status: 403 as const, error: "Voting is closed." };
+        }
         const voter = await tx.attendee.findUnique({ where: { id: session.attendeeId } });
         if (!voter || voter.status !== "ISSUED") {
           return { status: 403 as const, error: "Voter ticket invalid." };

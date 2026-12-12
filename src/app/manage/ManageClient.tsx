@@ -153,6 +153,27 @@ export function ManageClient() {
     }
   }, [load]);
 
+  useEffect(() => {
+    if (!token) return;
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "hidden") return;
+      void load(token);
+    };
+    const id = window.setInterval(refreshIfVisible, 3000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshIfVisible();
+    };
+    window.addEventListener("online", refreshIfVisible);
+    window.addEventListener("pageshow", refreshIfVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("online", refreshIfVisible);
+      window.removeEventListener("pageshow", refreshIfVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [token, load]);
+
   const allocatedTotal = useMemo(
     () => Object.values(alloc).reduce((s, n) => s + (Number.isFinite(n) ? n : 0), 0),
     [alloc],

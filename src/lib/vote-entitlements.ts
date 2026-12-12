@@ -1,5 +1,6 @@
 import { Prisma, TicketStatus, VoteCastBy } from "@prisma/client";
 import { prisma } from "./db";
+import { lockEventConfigRow, talentVotingAcceptsBallots } from "./voting-public";
 
 export type EntitlementSummary = {
   eligible: number;
@@ -118,6 +119,10 @@ export async function castManagerAllocations(args: {
 
   try {
     return await prisma.$transaction(async (tx) => {
+      await lockEventConfigRow(tx);
+      if (!(await talentVotingAcceptsBallots(tx))) {
+        throw Object.assign(new Error("Voting is closed."), { status: 403 });
+      }
       const summary = await summarizePartyEntitlements(
         partyId,
         votingEnabledAfterCheckIn,
