@@ -7,6 +7,7 @@ import { ensureLiveDeviceToken } from "@/lib/live-device-session";
 import { ensureLivePollClosedIfExpiredByPublicId } from "@/lib/live-voting";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { LIVE_AUTH_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -15,6 +16,8 @@ type Params = { params: Promise<{ slug: string }> };
  * session has already voted. No Private Guest Code — QR/link is enough.
  */
 export async function GET(request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const limited = await rateLimit(
       `live-auth:${clientIp(request)}`,

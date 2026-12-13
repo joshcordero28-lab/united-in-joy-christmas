@@ -11,6 +11,7 @@ import {
   invalidatePublicRaffleSnapshot,
   RAFFLE_SETTINGS_ID,
 } from "@/lib/raffle";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const bodySchema = z.object({
   eligibilityMode: z.enum(["ALL_REGISTERED", "CHECKED_IN_ONLY"]).optional(),
@@ -20,6 +21,8 @@ const bodySchema = z.object({
 });
 
 export async function PATCH(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

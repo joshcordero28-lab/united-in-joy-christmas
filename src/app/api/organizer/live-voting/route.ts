@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
+import { isEventArchived } from "@/lib/event-archive";
 import {
   buildOrganizerPollView,
   ensureLivePollClosedIfExpired,
@@ -10,6 +11,7 @@ import {
   LIVE_POLL_CHOICE_LABEL_MAX,
   readLivePollJson,
 } from "@/lib/live-voting";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const createSchema = z.object({
   title: z.string().trim().min(1).max(120),
@@ -40,10 +42,13 @@ export async function GET() {
       },
     });
 
+    const archived = await isEventArchived();
     const views = [];
     for (const poll of polls) {
-      const ensured = (await ensureLivePollClosedIfExpired(poll.id)) || poll;
-      views.push(await buildOrganizerPollView(ensured));
+      const current = archived
+        ? poll
+        : (await ensureLivePollClosedIfExpired(poll.id)) || poll;
+      views.push(await buildOrganizerPollView(current));
     }
 
     return NextResponse.json({ polls: views });
@@ -54,6 +59,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

@@ -4,6 +4,7 @@ import { GroupStatus, TicketStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 function memberFlags(attendee: {
   status: TicketStatus;
@@ -90,6 +91,8 @@ const patchSchema = z.object({
 });
 
 export async function PATCH(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

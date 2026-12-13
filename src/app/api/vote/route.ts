@@ -16,6 +16,7 @@ import {
   TALENT_BALLOT_READ_PER_MIN,
   TALENT_VOTE_PER_GUEST_PER_MIN,
 } from "@/lib/event-limits";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   groupId: z.string().min(1),
@@ -27,6 +28,8 @@ function unavailable() {
 }
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const gate = await getPublicVotingGate();
     if (!gate.visible) return unavailable();
@@ -138,6 +141,8 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   const gate = await getPublicVotingGate();
   if (!gate.visible) return unavailable();
 

@@ -59,6 +59,7 @@ type Dashboard = {
     registrationOpen: boolean;
     requireApproval: boolean;
     talentVotingState?: string;
+    archiveMode?: boolean;
   };
   counts: {
     registered: number;
@@ -813,6 +814,37 @@ export default function OrganizerPage() {
     await loadAll();
   }
 
+  async function changeArchiveMode(nextArchived: boolean) {
+    const phrase = nextArchived ? "ARCHIVE EVENT" : "REOPEN EVENT";
+    const typed = prompt(
+      nextArchived
+        ? "This closes public access and makes historical records read-only. Type ARCHIVE EVENT to confirm."
+        : "This reopens public participation and allows record changes. Type REOPEN EVENT to confirm.",
+    );
+    if (typed !== phrase) {
+      setError(`Archive change cancelled. Type ${phrase} to confirm.`);
+      return;
+    }
+    setError(null);
+    setMessage(null);
+    const res = await fetch("/api/organizer/archive", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archiveMode: nextArchived, confirmPhrase: typed }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Archive update failed.");
+      return;
+    }
+    setMessage(
+      data.archiveMode
+        ? "Event archive is on. Public access is closed."
+        : "Event reopened. Public participation is available again.",
+    );
+    await loadAll(true);
+  }
+
   async function saveConfig(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -838,7 +870,7 @@ export default function OrganizerPage() {
   if (!authed) {
     return (
       <div className="page-shell staff-surface">
-        <ClientSiteHeader />
+        <ClientSiteHeader compact />
         <div className="mx-auto max-w-lg px-4 py-8">
           <h1 className="brand-mark text-4xl text-[var(--red)]">Organizer</h1>
           <form onSubmit={login} className="panel mt-8 space-y-4 p-5">
@@ -897,6 +929,39 @@ export default function OrganizerPage() {
 
         {error && <p className="text-[var(--red)]">{error}</p>}
         {message && <p className="text-[var(--green)]">{message}</p>}
+
+        <section className="panel space-y-3 p-5">
+          <h2 className="text-xl font-extrabold text-[var(--red)]">Event archive</h2>
+          {dash?.event.archiveMode ? (
+            <>
+              <p className="text-[var(--ink-soft)]">
+                The event is archived. Public pages, guest codes, voting, raffle participation,
+                and staff check-in are closed. Historical records stay available here for review
+                and export, and they are read-only.
+              </p>
+              <button
+                className="btn btn-secondary"
+                type="button"
+                onClick={() => void changeArchiveMode(false)}
+              >
+                Reopen event
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-[var(--ink-soft)]">
+                Archive mode is off. Turn it on to close public access and keep records read-only.
+              </p>
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() => void changeArchiveMode(true)}
+              >
+                Archive event
+              </button>
+            </>
+          )}
+        </section>
 
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {(

@@ -6,6 +6,7 @@ import { getPublicVotingGate } from "@/lib/voting-public";
 import { castManagerAllocations } from "@/lib/vote-entitlements";
 import { writeAudit } from "@/lib/audit";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   managerToken: z.string().min(16).max(200),
@@ -27,6 +28,8 @@ function unavailable() {
 }
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const gate = await getPublicVotingGate();
     if (!gate.visible) return unavailable();

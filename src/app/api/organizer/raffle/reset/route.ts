@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { resetRaffle } from "@/lib/raffle";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const bodySchema = z.object({
   confirmation: z.string(),
 });
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

@@ -7,6 +7,7 @@ import {
   requireStaff,
   type StaffSessionData,
 } from "@/lib/session";
+import { isEventArchived } from "@/lib/event-archive";
 
 const LAST_SEEN_TOUCH_MS = 15_000;
 
@@ -131,6 +132,12 @@ export async function requireValidStaffSession(
   if (expectedHash !== row.tokenHash) {
     session.destroy();
     throw new Error("UNAUTHORIZED");
+  }
+
+  // Archive mode: staff stations stay closed unless an organizer reopens the event.
+  // Guest credentials never create a staff session, so they cannot pass this check.
+  if (row.staffAccount.role === "STAFF" && (await isEventArchived())) {
+    throw new Error("FORBIDDEN");
   }
 
   // Keep cookie fields in sync if organizer renamed / role-changed account.

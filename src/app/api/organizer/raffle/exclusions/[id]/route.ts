@@ -3,10 +3,13 @@ import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
 import { invalidatePublicRaffleSnapshot } from "@/lib/raffle";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 type Params = { params: Promise<{ id: string }> };
 
 export async function DELETE(_request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

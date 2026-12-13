@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { writeAudit } from "@/lib/audit";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   competitionId: z.string().min(1),
@@ -11,6 +12,8 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`comp-enter:${ip}`, 20, 60_000);

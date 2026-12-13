@@ -4,12 +4,15 @@ import { prisma } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { MANAGE_VIEW_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
 import { buildPartyDashboard } from "@/lib/party-dashboard";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   managerToken: z.string().min(16).max(200),
 });
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`manage-view:${ip}`, MANAGE_VIEW_PER_MIN, RATE_WINDOW_MS);

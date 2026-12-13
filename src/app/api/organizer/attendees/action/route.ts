@@ -11,6 +11,7 @@ import {
 import { ticketUrl, qrDataUrl } from "@/lib/tickets";
 import { ticketStaffRef } from "@/lib/attendee-removal";
 import { invalidateCapacityCache } from "@/lib/capacity";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const schema = z.object({
   attendeeId: z.string().min(1),
@@ -25,6 +26,8 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

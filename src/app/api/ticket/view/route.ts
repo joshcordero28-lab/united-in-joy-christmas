@@ -5,6 +5,7 @@ import { getEventConfig } from "@/lib/event";
 import { fingerprintToken } from "@/lib/crypto";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { extractTicketToken, qrDataUrl, ticketUrl } from "@/lib/tickets";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   ticket: z.string().min(8).max(500),
@@ -12,6 +13,8 @@ const schema = z.object({
 
 /** Resolve ticket display data from a bearer token (never put the token in the URL path). */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`ticket-view:${ip}`, 450, 60_000);

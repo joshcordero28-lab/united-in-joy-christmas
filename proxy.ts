@@ -50,6 +50,8 @@ export function proxy(request: NextRequest) {
     "Permissions-Policy",
     "camera=(self), microphone=(), geolocation=(), payment=()",
   );
+  response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  response.headers.set("Cache-Control", "private, no-store, max-age=0");
 
   return response;
 }

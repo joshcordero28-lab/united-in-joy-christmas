@@ -104,6 +104,7 @@ export async function GET(request: Request) {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="attendees.csv"',
+          "Cache-Control": "private, no-store, max-age=0",
         },
       });
     }
@@ -139,6 +140,7 @@ export async function GET(request: Request) {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="audience-votes.csv"',
+          "Cache-Control": "private, no-store, max-age=0",
         },
       });
     }
@@ -172,6 +174,7 @@ export async function GET(request: Request) {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="talent-groups.csv"',
+          "Cache-Control": "private, no-store, max-age=0",
         },
       });
     }
@@ -193,6 +196,7 @@ export async function GET(request: Request) {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="audit.csv"',
+          "Cache-Control": "private, no-store, max-age=0",
         },
       });
     }
@@ -234,6 +238,7 @@ export async function GET(request: Request) {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
           "Content-Disposition": 'attachment; filename="checkin-audit.csv"',
+          "Cache-Control": "private, no-store, max-age=0",
         },
       });
     }

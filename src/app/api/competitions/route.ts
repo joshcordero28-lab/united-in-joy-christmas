@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 export async function GET() {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   const competitions = await prisma.competition.findMany({
     orderBy: { sortOrder: "asc" },
     include: {

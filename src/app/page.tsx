@@ -10,10 +10,54 @@ import { GuestCounter } from "@/components/GuestCounter";
 import { getCapacitySnapshot } from "@/lib/capacity";
 import { getEventConfig } from "@/lib/event";
 import { publicGuestDisplay } from "@/lib/guest-display";
+import { isEventArchived } from "@/lib/event-archive";
+import { getVoterSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
+  if (await isEventArchived()) {
+    try {
+      const voter = await getVoterSession();
+      voter.destroy();
+    } catch {
+      // Session secret issues must not reopen the public site.
+    }
+    return (
+      <div className="page-shell">
+        <div className="hero-red relative overflow-hidden">
+          <ScriptWatermark />
+          <Sparkles />
+          <SiteHeader onRed compact />
+          <section className="relative z-10 mx-auto flex w-full max-w-3xl flex-col justify-center px-4 pb-16 pt-6 text-center">
+            <OrnamentRow />
+            <p className="script-mark text-3xl text-[var(--cream)] sm:text-4xl">Christmas</p>
+            <h1 className="brand-mark mt-2 text-5xl leading-[0.95] text-[var(--cream)] sm:text-7xl">
+              UNITED IN JOY
+            </h1>
+            <p className="script-mark mt-2 text-3xl text-[var(--gold-bright)] sm:text-4xl">
+              Christmas 2026
+            </p>
+            <p className="mt-8 text-2xl font-extrabold text-[var(--gold-bright)] sm:text-3xl">
+              Thank you for celebrating with us!
+            </p>
+            <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-[var(--cream)]/95 sm:text-xl">
+              Our Christmas celebration has officially concluded. We are grateful for your
+              participation, fellowship, and support.
+            </p>
+            <p className="mt-6 text-xl font-extrabold text-[var(--gold-soft)]">
+              To God be all the glory!
+            </p>
+            <p className="mt-8 text-base font-bold tracking-wide text-[var(--cream)]">
+              The event website is now closed.
+            </p>
+          </section>
+        </div>
+        <SiteFooter />
+      </div>
+    );
+  }
+
   const [event, guests] = await Promise.all([
     getEventConfig(),
     getCapacitySnapshot({ bypassCache: true }),

@@ -5,6 +5,7 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { writeAudit } from "@/lib/audit";
 import { parseAppTicketCredential } from "@/lib/tickets";
 import { TicketStatus } from "@prisma/client";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const MAX_MEMBERS = 3;
 
@@ -28,6 +29,8 @@ const registerSchema = z.object({
 });
 
 export async function GET(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   const { searchParams } = new URL(request.url);
   const forVoting = searchParams.get("forVoting") === "true";
 
@@ -56,6 +59,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`group-register:${ip}`, 10, 60_000);

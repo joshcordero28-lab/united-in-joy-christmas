@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { GuideView } from "@/components/guide/GuideView";
 import { GUIDE_LAST_UPDATED, guidesForRole } from "@/content/guide";
 import { tryRequireValidStaffSession } from "@/lib/staff-session";
+import { isEventArchived } from "@/lib/event-archive";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +15,12 @@ export const metadata = {
 };
 
 export default async function GuidePage() {
-  const staff = await tryRequireValidStaffSession(["ORGANIZER", "STAFF"]);
+  const archived = await isEventArchived();
+  const staff = await tryRequireValidStaffSession(
+    archived ? ["ORGANIZER"] : ["ORGANIZER", "STAFF"],
+  );
   if (!staff) {
-    redirect("/staff?next=/guide");
+    redirect(archived ? "/" : "/staff?next=/guide");
   }
 
   // Server selects content by role so organizer sections are never sent to STAFF.

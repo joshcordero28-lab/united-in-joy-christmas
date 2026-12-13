@@ -5,6 +5,7 @@ import {
   permanentDeleteAttendee,
   previewPermanentDelete,
 } from "@/lib/attendee-removal";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const previewSchema = z.object({
   attendeeId: z.string().min(1),
@@ -50,6 +51,8 @@ export async function GET(request: Request) {
 
 /** POST — organizer-only permanent delete (typed DELETE confirmation). */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

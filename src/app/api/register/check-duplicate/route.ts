@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { RATE_WINDOW_MS, REGISTER_DUP_PER_MIN } from "@/lib/event-limits";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   managerName: z.string().trim().min(2).max(80).optional(),
@@ -20,6 +21,8 @@ const schema = z.object({
  * that check happens only on the actual registration POST.
  */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(

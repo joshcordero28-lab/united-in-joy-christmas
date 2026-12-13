@@ -3,12 +3,15 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { fingerprintToken } from "@/lib/crypto";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   token: z.string().min(16).max(200),
 });
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`ticket-validate:${ip}`, 450, 60_000);

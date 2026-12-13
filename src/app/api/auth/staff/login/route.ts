@@ -9,6 +9,7 @@ import {
   createStaffDeviceSession,
   deviceLabelFromRequest,
 } from "@/lib/staff-session";
+import { isEventArchived } from "@/lib/event-archive";
 
 const schema = z.object({
   username: z.string().trim().min(1).max(64),
@@ -77,6 +78,24 @@ export async function POST(request: Request) {
         // ignore audit failures
       }
       return NextResponse.json({ error: "Invalid username or password." }, { status: 401 });
+    }
+
+    if (account.role === "STAFF" && (await isEventArchived())) {
+      try {
+        await writeAudit({
+          actorId: account.id,
+          actorLabel: account.username,
+          action: "staff.login_blocked_archive",
+          entityType: "StaffAccount",
+          entityId: account.id,
+        });
+      } catch {
+        // ignore
+      }
+      return NextResponse.json(
+        { error: "Staff access is closed while the event archive is on." },
+        { status: 403 },
+      );
     }
 
     if (!account.isActive) {

@@ -8,6 +8,7 @@ import {
   validatePrizeImageDataUrl,
 } from "@/lib/raffle";
 import { RaffleDrawStatus } from "@prisma/client";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -49,6 +50,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

@@ -5,6 +5,7 @@ import { requireValidStaffSession } from "@/lib/staff-session";
 import { getEventConfig } from "@/lib/event";
 import { writeAudit } from "@/lib/audit";
 import { invalidateCapacityCache } from "@/lib/capacity";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const schema = z.object({
   name: z.string().min(2).max(120).optional(),
@@ -34,6 +35,8 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

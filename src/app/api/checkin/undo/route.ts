@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { requireValidStaffSession } from "@/lib/staff-session";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const schema = z.object({
   attendeeId: z.string().min(1),
@@ -11,6 +12,8 @@ const schema = z.object({
 
 /** Organizer-only: reverse a check-in (staff cannot correct/reverse). */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

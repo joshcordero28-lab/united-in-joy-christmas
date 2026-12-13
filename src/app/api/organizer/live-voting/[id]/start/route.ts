@@ -4,10 +4,13 @@ import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
 import { buildOrganizerPollView, lockLivePollRow } from "@/lib/live-voting";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 type Params = { params: Promise<{ id: string }> };
 
 export async function POST(_request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

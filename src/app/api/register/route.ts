@@ -20,6 +20,7 @@ import {
   invalidateCapacityCache,
 } from "@/lib/capacity";
 import { TicketStatus } from "@prisma/client";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 /** Hard cap per registration submission (also enforced in UI). */
 const MAX_ATTENDEES_PER_REGISTRATION = 8;
@@ -68,6 +69,8 @@ function resolveNames(data: z.infer<typeof schema>): {
 }
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`register:${ip}`, 450, 60_000);

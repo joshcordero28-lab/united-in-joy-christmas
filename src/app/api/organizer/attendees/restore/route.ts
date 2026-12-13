@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { softRestoreAttendee } from "@/lib/attendee-removal";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const schema = z.object({
   attendeeId: z.string().min(1),
@@ -10,6 +11,8 @@ const schema = z.object({
 
 /** Organizer-only restore of a soft-removed attendee (same row, new QR). */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

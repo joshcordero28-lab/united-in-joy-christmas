@@ -11,6 +11,7 @@ import {
   LIVE_POLL_CHOICE_LABEL_MAX,
   readLivePollJson,
 } from "@/lib/live-voting";
+import { isEventArchived, rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const choiceSchema = z.object({
   id: z.string().optional(),
@@ -49,12 +50,14 @@ export async function GET(_request: Request, { params }: Params) {
     }
 
     const { id } = await params;
-    const ensured = await ensureLivePollClosedIfExpired(id);
-    if (!ensured) {
+    const poll = (await isEventArchived())
+      ? await loadPoll(id)
+      : await ensureLivePollClosedIfExpired(id);
+    if (!poll) {
       return NextResponse.json({ error: "Poll not found." }, { status: 404 });
     }
 
-    return NextResponse.json({ poll: await buildOrganizerPollView(ensured) });
+    return NextResponse.json({ poll: await buildOrganizerPollView(poll) });
   } catch (err) {
     console.error("live-voting get failed", err);
     return NextResponse.json({ error: "Failed." }, { status: 500 });
@@ -62,6 +65,8 @@ export async function GET(_request: Request, { params }: Params) {
 }
 
 export async function PATCH(request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {
@@ -153,6 +158,8 @@ export async function PATCH(request: Request, { params }: Params) {
 }
 
 export async function DELETE(_request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

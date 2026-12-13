@@ -10,6 +10,7 @@ import {
   getCheckInIdempotentResponse,
   saveCheckInIdempotentResponse,
 } from "@/lib/checkin-idempotency";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const schema = z.object({
   /** Opaque ticket token or full ticket URL/QR payload. */
@@ -66,6 +67,8 @@ async function waitForIdempotentResponse(key: string, attempts = 20) {
 }
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

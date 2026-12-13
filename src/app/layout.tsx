@@ -23,7 +23,8 @@ const body = Nunito_Sans({
 export const metadata: Metadata = {
   title: "United in Joy Christmas 2026",
   description:
-    "CCF Thailand — register for your QR ticket and join the Christmas Group Talent Show. December 13, 2026.",
+    "United in Joy Christmas 2026 has concluded. The event website is now closed.",
+  robots: { index: false, follow: false, nocache: true },
 };
 
 export default function RootLayout({
