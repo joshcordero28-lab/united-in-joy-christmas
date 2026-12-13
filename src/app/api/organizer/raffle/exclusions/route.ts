@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { writeAudit } from "@/lib/audit";
 import { invalidatePublicRaffleSnapshot } from "@/lib/raffle";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const createSchema = z.object({
   attendeeId: z.string().min(1),
@@ -11,6 +12,8 @@ const createSchema = z.object({
 });
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

@@ -18,6 +18,7 @@ import {
   ensureLivePollClosedIfExpiredByPublicId,
   lockLivePollRow,
 } from "@/lib/live-voting";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -34,6 +35,8 @@ const schema = z.object({
  * - IP rate limit is generous for a shared venue Wi‑Fi (300 guests + retries).
  */
 export async function POST(request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const { slug } = await params;
     const poll = await ensureLivePollClosedIfExpiredByPublicId(slug);

@@ -28,6 +28,7 @@
     "test:e2e-raffle-sync": "tsx scripts/e2e-raffle-sync.ts",
     "test:led-qr": "tsx scripts/test-led-qr-presentation.ts",
     "test:projector-top3": "tsx scripts/test-projector-top3.ts",
+    "test:event-archive": "tsx scripts/test-event-archive.ts",
     "demo:projector-top3": "tsx scripts/seed-projector-top3-demo.ts",
     "capture:projector-top3": "tsx scripts/capture-projector-top3.ts"
   },

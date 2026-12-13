@@ -12,6 +12,7 @@ import {
   RAFFLE_SETTINGS_ID,
 } from "@/lib/raffle";
 import { RaffleDrawStatus } from "@prisma/client";
+import { isEventArchived } from "@/lib/event-archive";
 
 /** Organizer dashboard aggregate for Live Raffle. */
 export async function GET() {
@@ -22,8 +23,14 @@ export async function GET() {
       return NextResponse.json({ error: "Organizer only." }, { status: 403 });
     }
 
-    const settings = await ensureRaffleSettings();
-    if (settings.activeDrawId) {
+    const archived = await isEventArchived();
+    const settings = archived
+      ? await prisma.raffleSettings.findUnique({ where: { id: RAFFLE_SETTINGS_ID } })
+      : await ensureRaffleSettings();
+    if (!settings) {
+      return NextResponse.json({ error: "Raffle settings are not available." }, { status: 404 });
+    }
+    if (!archived && settings.activeDrawId) {
       await ensureDrawRevealedIfDue(settings.activeDrawId);
     }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyAttendeeTicket } from "@/lib/ticket-verify";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   ticket: z.string().min(8).max(500),
@@ -9,6 +10,8 @@ const schema = z.object({
 
 /** Resolve the current guest from their saved ticket (no token returned). */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`from-ticket:${ip}`, 450, 60_000);

@@ -5,6 +5,7 @@ import {
   previewAttendeeRemoval,
   softRemoveAttendee,
 } from "@/lib/attendee-removal";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const previewSchema = z.object({
   attendeeId: z.string().min(1),
@@ -55,6 +56,8 @@ export async function GET(request: Request) {
 
 /** Soft-remove attendee — organizer only (staff cannot delete registrations). */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

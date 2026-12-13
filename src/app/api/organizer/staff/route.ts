@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/crypto";
 import { writeAudit } from "@/lib/audit";
 import { requireValidStaffSession } from "@/lib/staff-session";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 export async function GET() {
   try {
@@ -64,6 +65,8 @@ const createSchema = z.object({
 });
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

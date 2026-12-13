@@ -17,6 +17,7 @@ import {
   ticketUrl,
 } from "@/lib/tickets";
 import { fingerprintToken, verifyVotingCredential } from "@/lib/crypto";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   /**
@@ -65,6 +66,8 @@ type AttendeeTicketRow = {
  * Legacy: booking ref + managerToken still works for organizer-assisted flows.
  */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`booking-lookup:${ip}`, 450, 60_000);

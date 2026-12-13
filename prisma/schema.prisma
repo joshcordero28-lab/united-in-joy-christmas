@@ -85,6 +85,9 @@ model EventConfig {
   talentResultsPublished    Boolean          @default(false)
   /// Set when a ballot is voided after results were published — organizer must re-confirm.
   talentResultsCorrectionPending Boolean     @default(false)
+  /// When true, public participation is closed and historical records are read-only.
+  /// Organizers can review and export. Reactivation requires a confirmed organizer action.
+  archiveMode               Boolean          @default(false)
   updatedAt                 DateTime         @updatedAt
 }
 

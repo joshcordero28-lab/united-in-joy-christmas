@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GUIDE_LAST_UPDATED, guidesForRole } from "@/content/guide";
 import { tryRequireValidStaffSession } from "@/lib/staff-session";
+import { isEventArchived } from "@/lib/event-archive";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,9 @@ export const dynamic = "force-dynamic";
  * Unauthenticated → 401 with no content body beyond a generic error.
  */
 export async function GET() {
-  const staff = await tryRequireValidStaffSession(["ORGANIZER", "STAFF"]);
+  const staff = await tryRequireValidStaffSession(
+    (await isEventArchived()) ? ["ORGANIZER"] : ["ORGANIZER", "STAFF"],
+  );
   if (!staff) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }

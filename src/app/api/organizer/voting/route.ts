@@ -7,6 +7,7 @@ import { getEventConfig } from "@/lib/event";
 import { isAudienceChoiceEnabled } from "@/lib/feature-flags";
 import { writeAudit } from "@/lib/audit";
 import { activeVoteWhere, countActiveVotes } from "@/lib/attendee-removal";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const patchSchema = z.object({
   /// HIDDEN | REVEALED — whether attendees may access the ballot at all.
@@ -150,6 +151,8 @@ function detectTie(rows: { groupId: string; groupName: string; votes: number }[]
 }
 
 export async function PATCH(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

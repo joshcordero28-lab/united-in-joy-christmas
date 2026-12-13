@@ -3,12 +3,15 @@ import { getCapacitySnapshot } from "@/lib/capacity";
 import { publicGuestDisplay } from "@/lib/guest-display";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { PUBLIC_GUESTS_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 /**
  * Public guest occupancy — count + capacity only (no names / PII).
  * Short Cache-Control + in-memory TTL keep homepage polling light on the DB.
  */
 export async function GET(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const limited = await rateLimit(
       `public-guests:${clientIp(request)}`,
@@ -31,7 +34,7 @@ export async function GET(request: Request) {
       },
       {
         headers: {
-          "Cache-Control": "public, max-age=5, s-maxage=5",
+          "Cache-Control": "private, no-store, max-age=0",
         },
       },
     );

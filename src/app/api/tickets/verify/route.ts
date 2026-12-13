@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyAttendeeTicket } from "@/lib/ticket-verify";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   ticket: z.string().min(1).max(500),
@@ -16,6 +17,8 @@ const schema = z.object({
  * (Party mates are loaded only via the private management credential.)
  */
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     const ip = clientIp(request);
     const limited = await rateLimit(`ticket-verify:${ip}`, 450, 60_000);

@@ -5,6 +5,7 @@ import {
 } from "@/lib/live-voting";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { LIVE_RESULTS_PER_MIN, RATE_WINDOW_MS } from "@/lib/event-limits";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -14,6 +15,8 @@ type Params = { params: Promise<{ slug: string }> };
  * Clients poll this endpoint; remaining time is derived from server timestamps.
  */
 export async function GET(request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     // Sized for 300 guest pages polling every 1500ms, plus the projector.
     const limited = await rateLimit(

@@ -8,6 +8,7 @@ import {
   requireValidStaffSession,
   revokeAllStaffDeviceSessions,
 } from "@/lib/staff-session";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const patchSchema = z.object({
   displayName: z.string().trim().min(1).max(80).optional(),
@@ -20,6 +21,8 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const archiveBlock = await rejectIfArchiveReadOnly();
+  if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

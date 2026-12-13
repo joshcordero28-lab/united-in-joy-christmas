@@ -16,6 +16,7 @@ import {
 } from "@/lib/event-limits";
 import { isBookingRefInput, normalizeTicketNumber } from "@/lib/booking-ref";
 import { extractManagerToken, parseAppTicketCredential } from "@/lib/tickets";
+import { rejectIfPublicClosed } from "@/lib/event-archive";
 
 const schema = z.object({
   /**
@@ -55,6 +56,8 @@ async function invalidLogin(raw: string, body: Record<string, unknown>, status =
 }
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfPublicClosed();
+    if (archiveBlock) return archiveBlock;
   try {
     // Audience Choice ballot login is gated by reveal when the feature is on.
     // When Audience Choice is feature-flagged off, still allow establishing a

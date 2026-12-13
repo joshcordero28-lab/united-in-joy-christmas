@@ -8,6 +8,7 @@ import {
   validatePrizeImageDataUrl,
 } from "@/lib/raffle";
 import { RaffleDrawStatus } from "@prisma/client";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -21,6 +22,8 @@ const updateSchema = z.object({
 });
 
 export async function PATCH(request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {
@@ -109,6 +112,8 @@ export async function PATCH(request: Request, { params }: Params) {
 }
 
 export async function DELETE(_request: Request, { params }: Params) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {

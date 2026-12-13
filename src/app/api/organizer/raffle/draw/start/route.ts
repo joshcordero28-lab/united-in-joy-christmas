@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireValidStaffSession } from "@/lib/staff-session";
 import { deriveVisualPhase, startDraw } from "@/lib/raffle";
+import { rejectIfArchiveReadOnly } from "@/lib/event-archive";
 
 const bodySchema = z.object({
   prizeId: z.string().min(1),
@@ -9,6 +10,8 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
+    const archiveBlock = await rejectIfArchiveReadOnly();
+    if (archiveBlock) return archiveBlock;
   try {
     let session;
     try {
